@@ -1,0 +1,138 @@
+{
+  "total_queries": 10,
+  "recall_at_1": 0.9,
+  "recall_at_3": 1.0,
+  "mrr": 0.95,
+  "details": [
+    {
+      "id": "Q1",
+      "query": "一般商品買了幾天內可以退貨？",
+      "expected": "POL-001",
+      "retrieved_top3": [
+        "POL-001",
+        "POL-002",
+        "POL-006"
+      ],
+      "top_score": 0.5019,
+      "rank": 1,
+      "hit@3": true
+    },
+    {
+      "id": "Q2",
+      "query": "超過七天鑑賞期還可以退貨嗎？",
+      "expected": "POL-001",
+      "retrieved_top3": [
+        "POL-001",
+        "POL-002",
+        "POL-003"
+      ],
+      "top_score": 0.5808,
+      "rank": 1,
+      "hit@3": true
+    },
+    {
+      "id": "Q3",
+      "query": "電動牙刷拆封後能不能申請退貨？",
+      "expected": "POL-002",
+      "retrieved_top3": [
+        "POL-001",
+        "POL-002",
+        "POL-003"
+      ],
+      "top_score": 0.577,
+      "rank": 2,
+      "hit@3": true
+    },
+    {
+      "id": "Q4",
+      "query": "貼身衣物或美妝保養品開封後可以退嗎？",
+      "expected": "POL-002",
+      "retrieved_top3": [
+        "POL-002",
+        "POL-001",
+        "POL-003"
+      ],
+      "top_score": 0.5114,
+      "rank": 1,
+      "hit@3": true
+    },
+    {
+      "id": "Q5",
+      "query": "退款金額超過 1000 元需要主管審批嗎？",
+      "expected": "POL-003",
+      "retrieved_top3": [
+        "POL-003",
+        "POL-001",
+        "POL-002"
+      ],
+      "top_score": 0.582,
+      "rank": 1,
+      "hit@3": true
+    },
+    {
+      "id": "Q6",
+      "query": "VIP 折扣和活動優惠併用最高可以打幾折？",
+      "expected": "POL-004",
+      "retrieved_top3": [
+        "POL-004",
+        "POL-006",
+        "POL-003"
+      ],
+      "top_score": 0.5025,
+      "rank": 1,
+      "hit@3": true
+    },
+    {
+      "id": "Q7",
+      "query": "請問全站折扣上限是多少？",
+      "expected": "POL-004",
+      "retrieved_top3": [
+        "POL-004",
+        "POL-006",
+        "POL-003"
+      ],
+      "top_score": 0.4934,
+      "rank": 1,
+      "hit@3": true
+    },
+    {
+      "id": "Q8",
+      "query": "消費滿多少錢可以免運費？",
+      "expected": "POL-005",
+      "retrieved_top3": [
+        "POL-005",
+        "POL-006",
+        "POL-002"
+      ],
+      "top_score": 0.5044,
+      "rank": 1,
+      "hit@3": true
+    },
+    {
+      "id": "Q9",
+      "query": "物流延遲太久出貨幾天會給補償？",
+      "expected": "POL-005",
+      "retrieved_top3": [
+        "POL-005",
+        "POL-006",
+        "POL-002"
+      ],
+      "top_score": 0.5953,
+      "rank": 1,
+      "hit@3": true
+    },
+    {
+      "id": "Q10",
+      "query": "收到破損商品客訴 VIP 可以拿到多少補償折價券？",
+      "expected": "POL-006",
+      "retrieved_top3": [
+        "POL-006",
+        "POL-004",
+        "POL-005"
+      ],
+      "top_score": 0.5379,
+      "rank": 1,
+      "hit@3": true
+    }
+  ]
+}

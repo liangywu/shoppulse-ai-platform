@@ -1,0 +1,7 @@
+global:
+  scrape_interval: 5s
+
+scrape_configs:
+  - job_name: "shoppulse-api"
+    static_configs:
+      - targets: ["shoppulse-api:8000"]

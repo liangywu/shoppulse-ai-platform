@@ -1,0 +1,24 @@
+[project]
+name = "shoppulse-ai-platform"
+version = "1.0.0"
+description = "Self-Improving Enterprise E-Commerce AI Agent Platform with Custom Harness, MCP+RAG, Multi-Agent Skills, K8s & Grafana/Langfuse"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.30.0",
+    "pydantic>=2.7.0",
+    "numpy>=1.26.0",
+    "prometheus-client>=0.20.0",
+    "python-dotenv>=1.0.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "ruff>=0.6.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

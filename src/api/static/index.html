@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ShopPulse 企業級 AI 電商客服平台</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0f172a; color: #e2e8f0; margin: 0; padding: 24px; }
+    .container { max-width: 1080px; margin: 0 auto; }
+    h1 { color: #38bdf8; margin-bottom: 4px; }
+    .subtitle { color: #94a3b8; margin-bottom: 20px; }
+    .grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 20px; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 18px; }
+    textarea { width: 100%; height: 90px; background: #0f172a; color: #f8fafc; border: 1px solid #475569; border-radius: 8px; padding: 10px; font-size: 15px; box-sizing: border-box; }
+    select, input { background: #0f172a; color: #f8fafc; border: 1px solid #475569; border-radius: 6px; padding: 8px; }
+    button { background: #0284c7; color: white; border: none; border-radius: 8px; padding: 10px 16px; cursor: pointer; font-weight: 600; }
+    button:hover { background: #0369a1; }
+    .preset { background: #334155; font-size: 13px; padding: 6px 10px; margin: 4px 4px 4px 0; }
+    .preset:hover { background: #475569; }
+    .badge { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; margin-right: 6px; }
+    .COMPLETED { background: #166534; color: #bbf7d0; }
+    .PENDING_APPROVAL { background: #9a3412; color: #fed7aa; }
+    .BUDGET_EXCEEDED { background: #991b1b; color: #fecaca; }
+    pre { background: #0f172a; padding: 12px; border-radius: 8px; overflow-x: auto; font-size: 13px; color: #a5f3fc; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>ShopPulse 企業級 AI 電商客服平台</h1>
+    <div class="subtitle">Multi-Agent + Custom Harness (權限/成本/狀態持久化) + 2 Custom MCP Servers (RAG & Ops) + Grafana/Langfuse</div>
+
+    <div class="grid">
+      <div class="card">
+        <h3>1. 顧客對話與一鍵 Demo 測試情境</h3>
+        <div>
+          <button class="preset" onclick="setMsg('我想退貨訂單 ORD-1001，簽收三天內未開封')">① 一般退貨自動完成</button>
+          <button class="preset" onclick="setMsg('我要退貨訂單 ORD-1003 的耳機，請幫我退款')">② 大額退款權限攔截 (>1000元)</button>
+          <button class="preset" onclick="setMsg('訂單 ORD-1002 的電動牙刷我已拆封，可以退貨嗎？')">③ 衛生用品拆封攔截 (v1 vs v2)</button>
+          <button class="preset" onclick="setMsg('太扯了！訂單 ORD-1005 寄來整個破掉，我要退貨還要客訴！')">④ 雙 Agent 協作 (退款+客訴升級)</button>
+        </div>
+        <br />
+        <textarea id="msg" placeholder="請輸入顧客訊息..."></textarea>
+        <div style="display:flex; gap:10px; align-items:center; margin-top:12px; flex-wrap:wrap;">
+          <label>Skill 版本：
+            <select id="skill">
+              <option value="order_support_v2" selected>order_support_v2 (自我改進版)</option>
+              <option value="order_support_v1">order_support_v1 (改進前基準版)</option>
+            </select>
+          </label>
+          <label>主管核准碼：
+            <input id="token" placeholder="選填 SUPERVISOR_APPROVED" size="22" />
+          </label>
+          <button onclick="sendChat()">送出執行</button>
+        </div>
+        <h4>AI 客服回覆</h4>
+        <div id="statusBadge"></div>
+        <div id="answer" style="white-space:pre-wrap; margin-top:10px; line-height:1.6;">尚未執行</div>
+      </div>
+
+      <div class="card">
+        <h3>2. Harness 執行軌跡與審計監控</h3>
+        <pre id="trace">等待請求...</pre>
+        <div style="margin-top:10px; font-size:13px; color:#94a3b8;">
+          快速連結：
+          <a href="/metrics" target="_blank" style="color:#38bdf8;">Prometheus Metrics</a> |
+          <a href="/api/audit" target="_blank" style="color:#38bdf8;">SQLite 審計日誌</a> |
+          <a href="http://localhost:3001" target="_blank" style="color:#38bdf8;">Grafana (3001)</a> |
+          <a href="http://localhost:3000" target="_blank" style="color:#38bdf8;">Langfuse (3000)</a>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    function setMsg(text) { document.getElementById('msg').value = text; }
+    async function sendChat() {
+      const message = document.getElementById('msg').value.trim();
+      if (!message) return;
+      document.getElementById('answer').innerText = '多 Agent 協作推理中...';
+      const resp = await fetch('/api/chat', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          message,
+          skill_version: document.getElementById('skill').value,
+          approval_token: document.getElementById('token').value.trim() || null
+        })
+      });
+      const data = await resp.json();
+      document.getElementById('statusBadge').innerHTML =
+        `<span class="badge ${data.status}">${data.status}</span>` +
+        `<span class="badge" style="background:#334155;">Workers: ${data.routed_workers.join(' + ')}</span>` +
+        `<span class="badge" style="background:#334155;">Steps: ${data.total_steps} | $${data.total_cost_usd}</span>`;
+      document.getElementById('answer').innerText = data.final_answer;
+      document.getElementById('trace').innerText = JSON.stringify(data, null, 2);
+    }
+  </script>
+</body>
+</html>

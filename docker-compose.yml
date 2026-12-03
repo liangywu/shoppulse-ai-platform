@@ -1,0 +1,67 @@
+services:
+  shoppulse-api:
+    build: .
+    container_name: shoppulse-api
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env.example
+    environment:
+      - LANGFUSE_HOST=http://langfuse:3000
+    volumes:
+      - shoppulse_data:/app/data
+    depends_on:
+      - langfuse
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    container_name: shoppulse-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    depends_on:
+      - shoppulse-api
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    container_name: shoppulse-grafana
+    ports:
+      - "3001:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+
+  langfuse-db:
+    image: postgres:16-alpine
+    container_name: shoppulse-langfuse-db
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=langfuse
+    volumes:
+      - langfuse_pgdata:/var/lib/postgresql/data
+
+  langfuse:
+    image: langfuse/langfuse:2
+    container_name: shoppulse-langfuse
+    ports:
+      - "3000:3000"
+    environment:
+      - DATABASE_URL=postgresql://postgres:postgres@langfuse-db:5432/langfuse
+      - NEXTAUTH_SECRET=shoppulse-demo-nextauth-secret-key-2026
+      - SALT=shoppulse-demo-salt-key-2026
+      - NEXTAUTH_URL=http://localhost:3000
+      - TELEMETRY_ENABLED=false
+    depends_on:
+      - langfuse-db
+
+volumes:
+  shoppulse_data:
+  langfuse_pgdata:

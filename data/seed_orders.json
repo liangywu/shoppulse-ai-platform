@@ -1,0 +1,57 @@
+[
+  {
+    "order_id": "ORD-1001",
+    "customer_name": "王小明",
+    "customer_tier": "STANDARD",
+    "item_name": "極簡抗風連帽外套",
+    "item_category": "general",
+    "amount": 850.0,
+    "days_since_delivery": 3,
+    "opened": false,
+    "status": "DELIVERED"
+  },
+  {
+    "order_id": "ORD-1002",
+    "customer_name": "陳雅婷",
+    "customer_tier": "VIP",
+    "item_name": "音波震動電動牙刷組",
+    "item_category": "hygiene",
+    "amount": 980.0,
+    "days_since_delivery": 2,
+    "opened": true,
+    "status": "DELIVERED"
+  },
+  {
+    "order_id": "ORD-1003",
+    "customer_name": "林志豪",
+    "customer_tier": "VIP",
+    "item_name": "降噪無線藍牙耳罩耳機",
+    "item_category": "electronics",
+    "amount": 3200.0,
+    "days_since_delivery": 4,
+    "opened": false,
+    "status": "DELIVERED"
+  },
+  {
+    "order_id": "ORD-1004",
+    "customer_name": "張美玲",
+    "customer_tier": "STANDARD",
+    "item_name": "純棉四件式床包組",
+    "item_category": "general",
+    "amount": 1280.0,
+    "days_since_delivery": 12,
+    "opened": false,
+    "status": "DELIVERED"
+  },
+  {
+    "order_id": "ORD-1005",
+    "customer_name": "黃建國",
+    "customer_tier": "VIP",
+    "item_name": "手沖咖啡玻璃濾杯組",
+    "item_category": "fragile",
+    "amount": 690.0,
+    "days_since_delivery": 1,
+    "opened": true,
+    "status": "DAMAGED_IN_TRANSIT"
+  }
+]
