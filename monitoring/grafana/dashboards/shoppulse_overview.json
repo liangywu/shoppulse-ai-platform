@@ -2,95 +2,335 @@
   "title": "ShopPulse Enterprise AI Agent Overview",
   "uid": "shoppulse-ai-overview",
   "schemaVersion": 39,
-  "refresh": "5s",
+  "refresh": "10s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
   "panels": [
     {
       "id": 1,
       "type": "stat",
-      "title": "Total AI Support Requests",
+      "title": "客服請求總數",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "gridPos": {
         "x": 0,
         "y": 0,
-        "w": 6,
-        "h": 6
+        "w": 4,
+        "h": 5
       },
       "targets": [
         {
           "expr": "sum(shoppulse_requests_total)",
-          "refId": "A"
+          "legendFormat": "",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
         }
       ]
     },
     {
       "id": 2,
       "type": "stat",
-      "title": "Cumulative LLM Cost (USD)",
+      "title": "LLM tokens 總數",
+      "description": "模型 API 回傳的實際 token 數",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "gridPos": {
-        "x": 6,
+        "x": 4,
         "y": 0,
-        "w": 6,
-        "h": 6
+        "w": 4,
+        "h": 5
       },
       "targets": [
         {
-          "expr": "shoppulse_llm_cost_usd_total",
-          "refId": "A"
+          "expr": "sum(shoppulse_llm_tokens_total)",
+          "legendFormat": "",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
         }
       ]
     },
     {
       "id": 3,
-      "type": "bargauge",
-      "title": "MCP Tool Calls Breakdown",
+      "type": "stat",
+      "title": "估算成本（USD）",
+      "description": "本地模型實際花費 0；以雲端輕量模型單價估算",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "gridPos": {
-        "x": 12,
+        "x": 8,
         "y": 0,
-        "w": 12,
-        "h": 6
+        "w": 4,
+        "h": 5
       },
       "targets": [
         {
-          "expr": "shoppulse_mcp_tool_calls_total",
-          "legendFormat": "{{tool_name}}",
-          "refId": "A"
+          "expr": "shoppulse_llm_cost_usd_total",
+          "legendFormat": "",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
         }
-      ]
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD"
+        },
+        "overrides": []
+      }
     },
     {
       "id": 4,
-      "type": "timeseries",
-      "title": "Governance Interventions (Approvals & Blocks)",
+      "type": "stat",
+      "title": "治理攔截次數",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "gridPos": {
-        "x": 0,
-        "y": 6,
-        "w": 12,
-        "h": 8
+        "x": 12,
+        "y": 0,
+        "w": 4,
+        "h": 5
       },
       "targets": [
         {
-          "expr": "shoppulse_governance_events_total",
-          "legendFormat": "{{decision}}",
-          "refId": "A"
+          "expr": "sum(shoppulse_governance_events_total)",
+          "legendFormat": "",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
         }
       ]
     },
     {
       "id": 5,
-      "type": "timeseries",
-      "title": "Request Latency (p95 seconds)",
+      "type": "stat",
+      "title": "LLM 呼叫失敗",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "gridPos": {
-        "x": 12,
-        "y": 6,
+        "x": 16,
+        "y": 0,
+        "w": 4,
+        "h": 5
+      },
+      "targets": [
+        {
+          "expr": "sum(shoppulse_llm_errors_total) or vector(0)",
+          "legendFormat": "",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "請求延遲 p95",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 5
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(shoppulse_request_latency_seconds_bucket[15m])) by (le))",
+          "legendFormat": "",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "每分鐘請求數（依狀態）",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 5,
         "w": 12,
         "h": 8
       },
       "targets": [
         {
-          "expr": "histogram_quantile(0.95, sum(rate(shoppulse_request_latency_seconds_bucket[5m])) by (le))",
-          "legendFormat": "p95 latency",
-          "refId": "A"
+          "expr": "sum by (status) (rate(shoppulse_requests_total[5m])) * 60",
+          "legendFormat": "{{status}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
         }
       ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "每分鐘 tokens（輸入 / 輸出）",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 5,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "sum by (kind) (rate(shoppulse_llm_tokens_total[5m])) * 60",
+          "legendFormat": "{{kind}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "bargauge",
+      "title": "MCP 工具呼叫次數",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "sum by (tool_name) (shoppulse_mcp_tool_calls_total)",
+          "legendFormat": "{{tool_name}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "bargauge",
+      "title": "治理事件（依決策）",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 13,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "sum by (decision) (shoppulse_governance_events_total)",
+          "legendFormat": "{{decision}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "單次 LLM 呼叫延遲（p50 / p95）",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 13,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.5, sum(rate(shoppulse_llm_call_latency_seconds_bucket[15m])) by (le))",
+          "legendFormat": "p50",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(shoppulse_llm_call_latency_seconds_bucket[15m])) by (le))",
+          "legendFormat": "p95",
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      }
     }
   ]
 }

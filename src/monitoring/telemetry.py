@@ -1,117 +1,139 @@
+"""可觀測性：Prometheus 指標（給 Grafana）＋ Langfuse 追蹤（每次對話一條 trace，底下每次模型呼叫與工具呼叫都有紀錄）。"""
+
+from __future__ import annotations
+
 import base64
 import json
+import logging
 import urllib.request
 import uuid
-from datetime import datetime, timezone
-from typing import Any, Dict
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List
+
+from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
+
 from config.settings import Settings
 
-try:
-    from prometheus_client import Counter, Histogram, generate_latest, CONTENT_TYPE_LATEST
-    PROM_AVAILABLE = True
-except ImportError:
-    PROM_AVAILABLE = False
+log = logging.getLogger("shoppulse.telemetry")
+
+REQUESTS = Counter("shoppulse_requests_total", "Customer support requests", ["status", "skill"])
+TOOL_CALLS = Counter("shoppulse_mcp_tool_calls_total", "MCP tool invocations", ["tool_name"])
+GOVERNANCE = Counter("shoppulse_governance_events_total", "Harness governance interventions", ["decision"])
+COST = Counter("shoppulse_llm_cost_usd_total", "Estimated LLM cost in USD")
+TOKENS = Counter("shoppulse_llm_tokens_total", "LLM tokens reported by the model API", ["kind"])
+LLM_ERRORS = Counter("shoppulse_llm_errors_total", "Failed LLM calls")
+REQUEST_LATENCY = Histogram(
+    "shoppulse_request_latency_seconds", "End-to-end orchestration latency",
+    buckets=(1, 2.5, 5, 10, 20, 40, 80, 160, 320),
+)
+LLM_LATENCY = Histogram(
+    "shoppulse_llm_call_latency_seconds", "Latency of one LLM call",
+    buckets=(0.5, 1, 2, 4, 8, 16, 32, 64, 128),
+)
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class TraceRecorder:
+    """收集一次對話的 Langfuse 事件，結束時一次送出。"""
+
+    def __init__(self, trace_id: str, name: str, user_input: str, session_id: str):
+        self.trace_id = trace_id
+        self.events: List[Dict[str, Any]] = []
+        self._event("trace-create", {
+            "id": trace_id, "name": name, "sessionId": session_id,
+            "input": {"message": user_input}, "timestamp": _now().isoformat(),
+        })
+
+    def _event(self, type_: str, body: Dict[str, Any]) -> None:
+        self.events.append({"id": str(uuid.uuid4()), "type": type_, "timestamp": _now().isoformat(), "body": body})
+
+    def _times(self, latency_ms: float) -> tuple[str, str]:
+        end = _now()
+        return (end - timedelta(milliseconds=latency_ms)).isoformat(), end.isoformat()
+
+    def generation(self, name: str, model: str, input: Any, output: Any,
+                   prompt_tokens: int, completion_tokens: int, latency_ms: float) -> None:
+        start, end = self._times(latency_ms)
+        self._event("generation-create", {
+            "id": str(uuid.uuid4()), "traceId": self.trace_id, "name": name, "model": model,
+            "input": input, "output": output, "startTime": start, "endTime": end,
+            "usage": {"input": prompt_tokens, "output": completion_tokens, "unit": "TOKENS"},
+        })
+
+    def span(self, name: str, input: Any, output: Any, metadata: Dict[str, Any], latency_ms: float) -> None:
+        start, end = self._times(latency_ms)
+        self._event("span-create", {
+            "id": str(uuid.uuid4()), "traceId": self.trace_id, "name": name,
+            "input": input, "output": output, "metadata": metadata, "startTime": start, "endTime": end,
+        })
+
+    def finish(self, output: Any, metadata: Dict[str, Any]) -> None:
+        self._event("trace-create", {"id": self.trace_id, "output": output, "metadata": metadata})
 
 
 class TelemetryManager:
-    _metrics_initialized = False
-    _req_counter = None
-    _tool_counter = None
-    _gov_counter = None
-    _cost_counter = None
-    _latency_hist = None
-
     def __init__(self, settings: Settings):
         self.settings = settings
-        self.local_counters: Dict[str, Any] = {
-            "requests": 0,
-            "tools": {},
-            "governance": {},
-            "cost_usd": 0.0,
-        }
-        if PROM_AVAILABLE and not TelemetryManager._metrics_initialized:
-            TelemetryManager._req_counter = Counter(
-                "shoppulse_requests_total", "Total customer support requests", ["status", "skill"]
-            )
-            TelemetryManager._tool_counter = Counter(
-                "shoppulse_mcp_tool_calls_total", "Total MCP tool invocations", ["tool_name"]
-            )
-            TelemetryManager._gov_counter = Counter(
-                "shoppulse_governance_events_total", "Total harness governance interventions", ["decision"]
-            )
-            TelemetryManager._cost_counter = Counter(
-                "shoppulse_llm_cost_usd_total", "Cumulative LLM cost in USD"
-            )
-            TelemetryManager._latency_hist = Histogram(
-                "shoppulse_request_latency_seconds", "End-to-end orchestration latency in seconds"
-            )
-            TelemetryManager._metrics_initialized = True
+        self.langfuse_last_error: str | None = None
+        if settings.langfuse_enabled and not settings.langfuse_ready:
+            log.warning("LANGFUSE_PUBLIC_KEY / LANGFUSE_SECRET_KEY 沒有設定：不送 Langfuse 追蹤")
 
+    # ---------- Prometheus ----------
     def record_request(self, status: str, skill: str, latency_sec: float, cost_usd: float) -> None:
-        self.local_counters["requests"] += 1
-        self.local_counters["cost_usd"] = round(self.local_counters["cost_usd"] + cost_usd, 6)
-        if PROM_AVAILABLE and TelemetryManager._req_counter is not None:
-            TelemetryManager._req_counter.labels(status=status, skill=skill).inc()
-            TelemetryManager._latency_hist.observe(latency_sec)
-            TelemetryManager._cost_counter.inc(cost_usd)
+        REQUESTS.labels(status=status, skill=skill).inc()
+        REQUEST_LATENCY.observe(latency_sec)
+        COST.inc(cost_usd)
+
+    def record_llm_call(self, prompt_tokens: int, completion_tokens: int, latency_sec: float) -> None:
+        TOKENS.labels(kind="prompt").inc(prompt_tokens)
+        TOKENS.labels(kind="completion").inc(completion_tokens)
+        LLM_LATENCY.observe(latency_sec)
+
+    def record_llm_error(self) -> None:
+        LLM_ERRORS.inc()
 
     def record_tool_call(self, tool_name: str) -> None:
-        self.local_counters["tools"][tool_name] = self.local_counters["tools"].get(tool_name, 0) + 1
-        if PROM_AVAILABLE and TelemetryManager._tool_counter is not None:
-            TelemetryManager._tool_counter.labels(tool_name=tool_name).inc()
+        TOOL_CALLS.labels(tool_name=tool_name).inc()
 
     def record_governance_event(self, decision: str) -> None:
-        self.local_counters["governance"][decision] = self.local_counters["governance"].get(decision, 0) + 1
-        if PROM_AVAILABLE and TelemetryManager._gov_counter is not None:
-            TelemetryManager._gov_counter.labels(decision=decision).inc()
+        GOVERNANCE.labels(decision=decision).inc()
 
-    def emit_langfuse_trace(
-        self,
-        session_id: str,
-        user_message: str,
-        final_answer: str,
-        metadata: Dict[str, Any],
-    ) -> bool:
-        if not self.settings.langfuse_enabled:
+    def render_prometheus_metrics(self) -> tuple[bytes, str]:
+        return generate_latest(), CONTENT_TYPE_LATEST
+
+    # ---------- Langfuse ----------
+    def new_trace(self, session_id: str, user_message: str) -> TraceRecorder | None:
+        if not self.settings.langfuse_ready:
+            return None
+        return TraceRecorder(str(uuid.uuid4()), "shoppulse-multi-agent-support", user_message, session_id)
+
+    def flush_trace(self, trace: TraceRecorder | None) -> bool:
+        """送出 Langfuse 事件；失敗會記錄在 log 與 /health，不會假裝成功。"""
+        if trace is None:
             return False
-        now = datetime.now(timezone.utc).isoformat()
-        payload = {
-            "batch": [
-                {
-                    "id": str(uuid.uuid4()),
-                    "type": "trace-create",
-                    "timestamp": now,
-                    "body": {
-                        "id": session_id,
-                        "name": "shoppulse-multi-agent-support",
-                        "sessionId": session_id,
-                        "input": {"message": user_message},
-                        "output": {"answer": final_answer},
-                        "metadata": metadata,
-                    },
-                }
-            ]
-        }
         auth = base64.b64encode(
-            f"{self.settings.langfuse_public_key}:{self.settings.langfuse_secret_key}".encode("utf-8")
-        ).decode("ascii")
+            f"{self.settings.langfuse_public_key}:{self.settings.langfuse_secret_key}".encode()
+        ).decode()
         req = urllib.request.Request(
             f"{self.settings.langfuse_host}/api/public/ingestion",
-            data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+            data=json.dumps({"batch": trace.events}, ensure_ascii=False, default=str).encode("utf-8"),
             headers={"Content-Type": "application/json", "Authorization": f"Basic {auth}"},
             method="POST",
         )
         try:
-            with urllib.request.urlopen(req, timeout=1.5) as resp:
-                return 200 <= resp.status < 300
-        except Exception:
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                body = json.loads(resp.read() or b"{}")
+            errors = body.get("errors") or []
+            if errors:
+                self.langfuse_last_error = json.dumps(errors[:2], ensure_ascii=False)
+                log.warning("Langfuse 拒收部分事件：%s", self.langfuse_last_error)
+                return False
+            self.langfuse_last_error = None
+            return True
+        except Exception as exc:
+            self.langfuse_last_error = f"{type(exc).__name__}: {exc}"
+            log.warning("Langfuse 送出失敗：%s", self.langfuse_last_error)
             return False
-
-    def render_prometheus_metrics(self) -> tuple[bytes, str]:
-        if PROM_AVAILABLE:
-            return generate_latest(), CONTENT_TYPE_LATEST
-        lines = [
-            f"shoppulse_requests_total {self.local_counters['requests']}",
-            f"shoppulse_llm_cost_usd_total {self.local_counters['cost_usd']}",
-        ]
-        return ("\n".join(lines) + "\n").encode("utf-8"), "text/plain"

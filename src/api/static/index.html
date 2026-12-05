@@ -20,14 +20,19 @@
     .badge { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; margin-right: 6px; }
     .COMPLETED { background: #166534; color: #bbf7d0; }
     .PENDING_APPROVAL { background: #9a3412; color: #fed7aa; }
-    .BUDGET_EXCEEDED { background: #991b1b; color: #fecaca; }
+    .BUDGET_EXCEEDED, .LLM_ERROR { background: #991b1b; color: #fecaca; }
+    .BLOCKED { background: #854d0e; color: #fef08a; }
+    .muted { background: #334155; }
+    #health { font-size: 13px; color: #94a3b8; margin-bottom: 16px; }
+    button:disabled { background: #475569; cursor: wait; }
     pre { background: #0f172a; padding: 12px; border-radius: 8px; overflow-x: auto; font-size: 13px; color: #a5f3fc; }
   </style>
 </head>
 <body>
   <div class="container">
     <h1>ShopPulse 企業級 AI 電商客服平台</h1>
-    <div class="subtitle">Multi-Agent + Custom Harness (權限/成本/狀態持久化) + 2 Custom MCP Servers (RAG & Ops) + Grafana/Langfuse</div>
+    <div class="subtitle">Multi-Agent + 自建 Harness（權限 / 步數與成本上限 / 狀態持久化）+ 2 個自建 MCP Server（RAG、訂單作業）+ Grafana / Langfuse</div>
+    <div id="health">檢查模型連線中…</div>
 
     <div class="grid">
       <div class="card">
@@ -50,10 +55,14 @@
           <label>主管核准碼：
             <input id="token" placeholder="選填 SUPERVISOR_APPROVED" size="22" />
           </label>
-          <button onclick="sendChat()">送出執行</button>
+          <button id="sendBtn" onclick="sendChat()">送出執行</button>
         </div>
         <h4>AI 客服回覆</h4>
         <div id="statusBadge"></div>
+        <div id="resumeBox" style="display:none; margin-top:10px;">
+          <button id="resumeBtn" onclick="resumeSession()">主管核准後續跑這個 session</button>
+          <span style="font-size:13px; color:#94a3b8;">（使用左邊「主管核准碼」欄位的值；超過步數上限時可直接續跑）</span>
+        </div>
         <div id="answer" style="white-space:pre-wrap; margin-top:10px; line-height:1.6;">尚未執行</div>
       </div>
 
@@ -72,27 +81,72 @@
   </div>
   <script>
     function setMsg(text) { document.getElementById('msg').value = text; }
-    async function sendChat() {
-      const message = document.getElementById('msg').value.trim();
-      if (!message) return;
-      document.getElementById('answer').innerText = '多 Agent 協作推理中...';
-      const resp = await fetch('/api/chat', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({
-          message,
-          skill_version: document.getElementById('skill').value,
-          approval_token: document.getElementById('token').value.trim() || null
-        })
-      });
-      const data = await resp.json();
+    const esc = s => String(s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+
+    async function loadHealth() {
+      const el = document.getElementById('health');
+      try {
+        const h = await (await fetch('/health')).json();
+        const llm = h.llm.reachable
+          ? `對話模型 <b>${esc(h.llm.model)}</b> ${h.llm.model_available ? '✅ 可用' : '⚠️ 尚未下載'}`
+          : `❌ 連不到模型端點：${esc(h.llm.error)}`;
+        el.innerHTML = `${llm}｜Embedding <b>${esc(h.embed_model)}</b>｜MCP 工具 ${h.registered_tools.length} 個｜Langfuse ${h.langfuse}`;
+      } catch (e) { el.innerText = '無法取得 /health：' + e; }
+    }
+
+    let lastSession = null;
+    function render(data) {
+      lastSession = data.session_id;
+      const guard = data.guardrail || {};
+      const guardBadges = (guard.pii_masked && guard.pii_masked.length ? `<span class="badge BLOCKED">已遮罩個資：${esc(guard.pii_masked.join('、'))}</span>` : '')
+        + (guard.injection_suspected ? `<span class="badge BLOCKED">疑似提示注入：${esc(guard.injection_match)}</span>` : '');
       document.getElementById('statusBadge').innerHTML =
-        `<span class="badge ${data.status}">${data.status}</span>` +
-        `<span class="badge" style="background:#334155;">Workers: ${data.routed_workers.join(' + ')}</span>` +
-        `<span class="badge" style="background:#334155;">Steps: ${data.total_steps} | $${data.total_cost_usd}</span>`;
+        `<span class="badge ${esc(data.status)}">${esc(data.status)}</span>` +
+        (data.resumed ? `<span class="badge COMPLETED">已從存檔點續跑</span>` : '') +
+        `<span class="badge muted">${esc(data.session_id)}</span>` +
+        `<span class="badge muted">Workers：${esc(data.routed_workers.join(' + '))}（${esc(data.routing_method)}）</span>` +
+        `<span class="badge muted">${data.total_steps} 步｜${data.prompt_tokens + data.completion_tokens} tokens｜估算 $${data.total_cost_usd}｜${(data.latency_ms / 1000).toFixed(1)} 秒</span>` + guardBadges;
       document.getElementById('answer').innerText = data.final_answer;
       document.getElementById('trace').innerText = JSON.stringify(data, null, 2);
+      document.getElementById('resumeBox').style.display =
+        ['PENDING_APPROVAL', 'BUDGET_EXCEEDED', 'LLM_ERROR'].includes(data.status) ? 'block' : 'none';
     }
+
+    async function callApi(url, body, btnId) {
+      const btn = document.getElementById(btnId);
+      if (btn) btn.disabled = true;
+      const t0 = Date.now();
+      const ans = document.getElementById('answer');
+      const timer = setInterval(() => { ans.innerText = `模型推理中…已等待 ${Math.round((Date.now() - t0) / 1000)} 秒（本機 CPU 每個請求可能需要 1–3 分鐘）`; }, 1000);
+      try {
+        const resp = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail ? JSON.stringify(data.detail) : JSON.stringify(data));
+        render(data);
+      } catch (e) {
+        ans.innerText = '請求失敗：' + e.message;
+      } finally {
+        clearInterval(timer);
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    function resumeSession() {
+      if (!lastSession) return;
+      callApi(`/api/sessions/${lastSession}/resume`,
+        {approval_token: document.getElementById('token').value.trim() || null}, 'resumeBtn');
+    }
+
+    function sendChat() {
+      const message = document.getElementById('msg').value.trim();
+      if (!message) return;
+      callApi('/api/chat', {
+        message,
+        skill_version: document.getElementById('skill').value,
+        approval_token: document.getElementById('token').value.trim() || null
+      }, 'sendBtn');
+    }
+    loadHealth();
   </script>
 </body>
 </html>
