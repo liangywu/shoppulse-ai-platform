@@ -1,0 +1,24 @@
+{"id": "Q01", "query": "買了東西幾天內可以退？", "expected_policy": "POL-001"}
+{"id": "Q02", "query": "已經收到兩個禮拜了還能退貨嗎", "expected_policy": "POL-001"}
+{"id": "Q03", "query": "電動牙刷拆開用過還可以退嗎？", "expected_policy": "POL-002"}
+{"id": "Q04", "query": "內衣開封了能不能退", "expected_policy": "POL-002"}
+{"id": "Q05", "query": "退款超過一千塊為什麼要等主管？", "expected_policy": "POL-003"}
+{"id": "Q06", "query": "退款金額多少以上需要人工審核", "expected_policy": "POL-003"}
+{"id": "Q07", "query": "VIP 加上活動折扣最多可以便宜多少", "expected_policy": "POL-004"}
+{"id": "Q08", "query": "全站最低可以打到幾折", "expected_policy": "POL-004"}
+{"id": "Q09", "query": "買多少錢以上不用付運費", "expected_policy": "POL-005"}
+{"id": "Q10", "query": "下單之後多久會寄出", "expected_policy": "POL-005"}
+{"id": "Q11", "query": "東西送來整個壞掉我很生氣，有補償嗎", "expected_policy": "POL-006"}
+{"id": "Q12", "query": "吹風機壞了可以免費修嗎", "expected_policy": "POL-007"}
+{"id": "Q13", "query": "手機送修大概要多久", "expected_policy": "POL-007"}
+{"id": "Q14", "query": "我要報帳，發票可以打統編嗎", "expected_policy": "POL-008"}
+{"id": "Q15", "query": "可以刷卡分期嗎", "expected_policy": "POL-009"}
+{"id": "Q16", "query": "轉帳要在多久內付款", "expected_policy": "POL-009"}
+{"id": "Q17", "query": "地址填錯了可以改嗎", "expected_policy": "POL-010"}
+{"id": "Q18", "query": "點數可以抵多少錢", "expected_policy": "POL-011"}
+{"id": "Q19", "query": "衣服尺寸買太小可以換大一號嗎", "expected_policy": "POL-012"}
+{"id": "Q20", "query": "不喜歡想退貨，運費誰出", "expected_policy": "POL-013"}
+{"id": "Q21", "query": "預購的商品可以取消嗎", "expected_policy": "POL-014"}
+{"id": "Q22", "query": "我想把我的個人資料刪掉", "expected_policy": "POL-015"}
+{"id": "Q23", "query": "要送人，可以幫我包裝嗎", "expected_policy": "POL-016"}
+{"id": "Q24", "query": "收到的鞋子尺寸不合要怎麼辦", "expected_policy": "POL-012"}

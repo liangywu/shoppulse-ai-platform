@@ -1,103 +1,90 @@
+"""向量資料庫：Qdrant（第 10 週）。
+
+- 向量來自 embedding 模型（預設 Ollama 的 bge-m3）。
+- QDRANT_URL 決定連線方式：
+    http://qdrant:6333   → Qdrant 伺服器（docker compose、K8s）
+    path:./data/qdrant   → 本機檔案模式（不用另外跑伺服器）
+    :memory:             → 記憶體模式（評估與測試）
+- collection 名稱包含 embedding 模型名稱；每份文件的 point id 由「文件內容」決定，
+  所以換模型或文件改版時會自動重建，沒變就直接沿用。
+"""
+
+from __future__ import annotations
+
 import hashlib
 import json
 import re
-from pathlib import Path
-from typing import Any, Dict, List
-import numpy as np
+import uuid
+from typing import Any, Callable, Dict, List
+
+from qdrant_client import QdrantClient, models
+
+EmbedFn = Callable[[List[str]], List[List[float]]]
 
 
-class PersistentVectorStore:
-    """
-    Lightweight persistent Dense Vector Store using NumPy + JSON/NPZ storage.
-    Generates 256-dim L2-normalized semantic n-gram + domain-keyword embeddings.
-    """
+def doc_text(d: Dict[str, Any]) -> str:
+    return f"{d.get('title', '')}\n{d.get('category', '')}\n{d.get('content', '')}"
 
-    DIM = 256
 
-    DOMAIN_SYNONYMS = {
-        "退貨": ["退款", "退掉", "退回", "退費", "鑑賞期"],
-        "衛生": ["電動牙刷", "耳機", "貼身", "美妝", "拆封", "開封"],
-        "折扣": ["打折", "優惠", "折抵", "vip", "折數", "幾折"],
-        "運費": ["免運", "宅配", "物流", "配送", "出貨", "延遲"],
-        "客訴": ["抱怨", "生氣", "破損", "壞掉", "補償", "折價券"],
-        "審批": ["主管", "核准", "大額", "1000", "權限"],
-    }
+def make_client(url: str) -> QdrantClient:
+    if url == ":memory:":
+        return QdrantClient(location=":memory:")
+    if url.startswith("path:"):
+        return QdrantClient(path=url[len("path:"):])
+    return QdrantClient(url=url, timeout=30)
 
-    def __init__(self, store_dir: str | Path):
-        self.store_dir = Path(store_dir)
-        self.store_dir.mkdir(parents=True, exist_ok=True)
-        self.docs_path = self.store_dir / "documents.json"
-        self.vectors_path = self.store_dir / "embeddings.npz"
-        self.documents: List[Dict[str, Any]] = []
-        self.vectors: np.ndarray = np.zeros((0, self.DIM), dtype=np.float32)
-        if self.docs_path.exists() and self.vectors_path.exists():
-            self._load()
 
-    def _expand_text(self, text: str) -> str:
-        lowered = text.lower()
-        extras = []
-        for canonical, variants in self.DOMAIN_SYNONYMS.items():
-            if canonical in lowered or any(v in lowered for v in variants):
-                extras.append(canonical)
-                extras.extend(variants)
-        return lowered + " " + " ".join(extras)
+class QdrantVectorStore:
+    def __init__(self, url: str, embed_fn: EmbedFn, model_name: str, prefix: str = "policies"):
+        self.client = make_client(url)
+        self.embed_fn = embed_fn
+        self.model_name = model_name
+        self.collection = f"{prefix}_{re.sub(r'[^a-zA-Z0-9]+', '_', model_name).strip('_').lower()}"
 
-    def embed_text(self, text: str) -> np.ndarray:
-        enriched = self._expand_text(text)
-        compact = re.sub(r"\s+", "", enriched)
-        tokens: List[str] = []
-        for n in (1, 2, 3):
-            for i in range(max(0, len(compact) - n + 1)):
-                tokens.append(f"c{n}:{compact[i:i+n]}")
-        for w in re.findall(r"[a-z0-9_]+", enriched):
-            tokens.append(f"w:{w}")
+    @staticmethod
+    def point_id(doc: Dict[str, Any]) -> str:
+        digest = hashlib.sha256(json.dumps(doc, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+        return str(uuid.uuid5(uuid.NAMESPACE_URL, digest))
 
-        vec = np.zeros(self.DIM, dtype=np.float32)
-        for tok in tokens:
-            digest = hashlib.blake2b(tok.encode("utf-8"), digest_size=8).digest()
-            idx = int.from_bytes(digest[:4], "little") % self.DIM
-            sign = 1.0 if (digest[4] & 1) == 0 else -1.0
-            weight = 1.5 if tok.startswith("c2:") else (1.2 if tok.startswith("w:") else 0.7)
-            vec[idx] += sign * weight
+    def _existing_ids(self) -> set[str]:
+        if not self.client.collection_exists(self.collection):
+            return set()
+        ids, offset = set(), None
+        while True:
+            points, offset = self.client.scroll(self.collection, limit=256, offset=offset, with_payload=False)
+            ids.update(str(p.id) for p in points)
+            if offset is None:
+                return ids
 
-        norm = float(np.linalg.norm(vec))
-        if norm > 0:
-            vec = vec / norm
-        return vec
+    def needs_reindex(self, docs: List[Dict[str, Any]]) -> bool:
+        return self._existing_ids() != {self.point_id(d) for d in docs}
 
     def index_documents(self, docs: List[Dict[str, Any]]) -> int:
-        self.documents = docs
-        if not docs:
-            self.vectors = np.zeros((0, self.DIM), dtype=np.float32)
-        else:
-            mat = []
-            for d in docs:
-                combined = f"{d.get('category', '')} {d.get('title', '')} {d.get('content', '')}"
-                mat.append(self.embed_text(combined))
-            self.vectors = np.vstack(mat).astype(np.float32)
-        self._save()
-        return len(self.documents)
+        vectors = self.embed_fn([doc_text(d) for d in docs])
+        if self.client.collection_exists(self.collection):
+            self.client.delete_collection(self.collection)
+        self.client.create_collection(
+            self.collection,
+            vectors_config=models.VectorParams(size=len(vectors[0]), distance=models.Distance.COSINE),
+        )
+        self.client.upsert(self.collection, points=[
+            models.PointStruct(id=self.point_id(d), vector=v, payload=d) for d, v in zip(docs, vectors)
+        ], wait=True)
+        return len(docs)
+
+    def ensure_index(self, docs: List[Dict[str, Any]]) -> bool:
+        """文件或模型有變才重建；回傳是否重建。"""
+        if self.needs_reindex(docs):
+            self.index_documents(docs)
+            return True
+        return False
 
     def search(self, query: str, top_k: int = 3) -> List[Dict[str, Any]]:
-        if len(self.documents) == 0:
+        if not self.client.collection_exists(self.collection):
             return []
-        q_vec = self.embed_text(query)
-        scores = self.vectors @ q_vec
-        top_indices = np.argsort(-scores)[:top_k]
-        results = []
-        for idx in top_indices:
-            doc = dict(self.documents[int(idx)])
-            doc["score"] = round(float(scores[int(idx)]), 4)
-            results.append(doc)
-        return results
+        vector = self.embed_fn([query])[0]
+        hits = self.client.query_points(self.collection, query=vector, limit=max(1, top_k), with_payload=True).points
+        return [{**h.payload, "score": round(float(h.score), 4)} for h in hits]
 
-    def _save(self) -> None:
-        self.docs_path.write_text(
-            json.dumps(self.documents, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
-        np.savez_compressed(self.vectors_path, vectors=self.vectors)
-
-    def _load(self) -> None:
-        self.documents = json.loads(self.docs_path.read_text(encoding="utf-8"))
-        data = np.load(self.vectors_path)
-        self.vectors = data["vectors"].astype(np.float32)
+    def count(self) -> int:
+        return self.client.count(self.collection).count if self.client.collection_exists(self.collection) else 0
