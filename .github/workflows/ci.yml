@@ -64,7 +64,7 @@ jobs:
       - name: Build image
         run: docker build -t shoppulse-ai-platform:ci .
       - name: Trivy vulnerability scan
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@0.35.0
         with:
           image-ref: shoppulse-ai-platform:ci
           severity: HIGH,CRITICAL
@@ -79,7 +79,7 @@ jobs:
           cat trivy.txt >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
       - name: Generate SBOM (CycloneDX)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@0.35.0
         with:
           image-ref: shoppulse-ai-platform:ci
           format: cyclonedx
