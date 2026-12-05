@@ -1,9 +1,13 @@
+"""集中管理設定：一律從環境變數（.env）讀取，程式裡不放任何金鑰。"""
+
 import os
 from pathlib import Path
+
 from pydantic import BaseModel
 
 try:
     from dotenv import load_dotenv
+
     load_dotenv()
 except ImportError:
     pass
@@ -13,44 +17,76 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 class Settings(BaseModel):
     app_name: str = "ShopPulse Enterprise AI Agent Platform"
-    openai_api_key: str = ""
-    llm_base_url: str = "https://api.openai.com/v1"
-    llm_model: str = "gpt-4o-mini"
 
-    max_agent_steps: int = 6
+    # 對話模型：任何 OpenAI 相容端點。預設是本機 Ollama（第 6 週 llm.py 的做法）
+    llm_base_url: str = "http://localhost:11434/v1"
+    llm_api_key: str = "ollama"  # Ollama 不驗證金鑰；雲端供應商才需要真的金鑰
+    llm_model: str = "qwen3:8b"
+    llm_timeout_sec: float = 180.0
+    llm_disable_thinking: bool = True  # qwen3 關閉思考模式（見 src/llm/client.py）
+
+    # Embedding 模型（RAG 用），預設同一個 Ollama
+    embed_base_url: str = "http://localhost:11434/v1"
+    embed_api_key: str = "ollama"
+    embed_model: str = "bge-m3"
+
+    # 成本估算單價（美元 / 每百萬 token）。本地模型實際花費是 0，
+    # 這裡用「同樣 token 數改用雲端輕量模型」的單價估算，讓成本上限有意義。
+    price_input_per_1m: float = 0.15
+    price_output_per_1m: float = 0.60
+
+    # Harness 安全上限
+    max_agent_steps: int = 8
     max_session_cost_usd: float = 0.05
     refund_approval_threshold_twd: float = 1000.0
+    max_tool_output_chars: int = 4000
 
     active_support_skill: str = "order_support_v2"
 
+    # Langfuse：金鑰沒設定就不送（不會假裝送成功）
     langfuse_enabled: bool = True
     langfuse_host: str = "http://localhost:3000"
-    langfuse_public_key: str = "pk-lf-shoppulse-demo"
-    langfuse_secret_key: str = "sk-lf-shoppulse-demo"
+    langfuse_public_key: str = ""
+    langfuse_secret_key: str = ""
 
     state_db_path: str = str(BASE_DIR / "data" / "agent_state.db")
     ecommerce_db_path: str = str(BASE_DIR / "data" / "ecommerce.db")
-    vector_store_dir: str = str(BASE_DIR / "data" / "vector_db")
+    # Qdrant：http://… 連伺服器、path:… 用本機檔案模式、:memory: 用記憶體
+    qdrant_url: str = "path:" + str(BASE_DIR / "data" / "qdrant")
 
     @property
-    def is_live_llm(self) -> bool:
-        return bool(self.openai_api_key)
+    def langfuse_ready(self) -> bool:
+        return self.langfuse_enabled and bool(self.langfuse_public_key and self.langfuse_secret_key)
+
+
+def _env(name: str, default: str) -> str:
+    return os.getenv(name, default).strip()
 
 
 def get_settings() -> Settings:
+    d = Settings()
+    llm_base = _env("LLM_BASE_URL", d.llm_base_url).rstrip("/")
     return Settings(
-        openai_api_key=os.getenv("OPENAI_API_KEY", "").strip(),
-        llm_base_url=os.getenv("LLM_BASE_URL", "https://api.openai.com/v1").rstrip("/"),
-        llm_model=os.getenv("LLM_MODEL", "gpt-4o-mini"),
-        max_agent_steps=int(os.getenv("MAX_AGENT_STEPS", "6")),
-        max_session_cost_usd=float(os.getenv("MAX_SESSION_COST_USD", "0.05")),
-        refund_approval_threshold_twd=float(os.getenv("REFUND_APPROVAL_THRESHOLD_TWD", "1000")),
-        active_support_skill=os.getenv("ACTIVE_SUPPORT_SKILL", "order_support_v2"),
-        langfuse_enabled=os.getenv("LANGFUSE_ENABLED", "true").lower() == "true",
-        langfuse_host=os.getenv("LANGFUSE_HOST", "http://localhost:3000").rstrip("/"),
-        langfuse_public_key=os.getenv("LANGFUSE_PUBLIC_KEY", "pk-lf-shoppulse-demo"),
-        langfuse_secret_key=os.getenv("LANGFUSE_SECRET_KEY", "sk-lf-shoppulse-demo"),
-        state_db_path=os.getenv("STATE_DB_PATH", str(BASE_DIR / "data" / "agent_state.db")),
-        ecommerce_db_path=os.getenv("ECOMMERCE_DB_PATH", str(BASE_DIR / "data" / "ecommerce.db")),
-        vector_store_dir=os.getenv("VECTOR_STORE_DIR", str(BASE_DIR / "data" / "vector_db")),
+        llm_base_url=llm_base,
+        llm_api_key=_env("LLM_API_KEY", d.llm_api_key) or "ollama",
+        llm_model=_env("LLM_MODEL", d.llm_model),
+        llm_timeout_sec=float(_env("LLM_TIMEOUT_SEC", str(d.llm_timeout_sec))),
+        llm_disable_thinking=_env("LLM_DISABLE_THINKING", "true").lower() == "true",
+        embed_base_url=_env("EMBED_BASE_URL", llm_base).rstrip("/"),
+        embed_api_key=_env("EMBED_API_KEY", _env("LLM_API_KEY", d.embed_api_key)) or "ollama",
+        embed_model=_env("EMBED_MODEL", d.embed_model),
+        price_input_per_1m=float(_env("PRICE_INPUT_PER_1M", str(d.price_input_per_1m))),
+        price_output_per_1m=float(_env("PRICE_OUTPUT_PER_1M", str(d.price_output_per_1m))),
+        max_agent_steps=int(_env("MAX_AGENT_STEPS", str(d.max_agent_steps))),
+        max_session_cost_usd=float(_env("MAX_SESSION_COST_USD", str(d.max_session_cost_usd))),
+        refund_approval_threshold_twd=float(_env("REFUND_APPROVAL_THRESHOLD_TWD", str(d.refund_approval_threshold_twd))),
+        max_tool_output_chars=int(_env("MAX_TOOL_OUTPUT_CHARS", str(d.max_tool_output_chars))),
+        active_support_skill=_env("ACTIVE_SUPPORT_SKILL", d.active_support_skill),
+        langfuse_enabled=_env("LANGFUSE_ENABLED", "true").lower() == "true",
+        langfuse_host=_env("LANGFUSE_HOST", d.langfuse_host).rstrip("/"),
+        langfuse_public_key=_env("LANGFUSE_PUBLIC_KEY", ""),
+        langfuse_secret_key=_env("LANGFUSE_SECRET_KEY", ""),
+        state_db_path=_env("STATE_DB_PATH", d.state_db_path),
+        ecommerce_db_path=_env("ECOMMERCE_DB_PATH", d.ecommerce_db_path),
+        qdrant_url=_env("QDRANT_URL", d.qdrant_url),
     )
