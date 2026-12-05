@@ -1,138 +1,396 @@
 {
-  "total_queries": 10,
-  "recall_at_1": 0.9,
+  "embed_model": "bge-m3",
+  "documents": 16,
+  "total_queries": 24,
+  "recall_at_1": 1.0,
   "recall_at_3": 1.0,
-  "mrr": 0.95,
+  "mrr": 1.0,
+  "seconds": 14.3,
+  "misses_at_1": [],
   "details": [
     {
-      "id": "Q1",
-      "query": "一般商品買了幾天內可以退貨？",
+      "id": "Q01",
+      "query": "買了東西幾天內可以退？",
       "expected": "POL-001",
-      "retrieved_top3": [
+      "rank": 1,
+      "top3": [
         "POL-001",
+        "POL-012",
+        "POL-002"
+      ],
+      "top3_scores": [
+        0.735,
+        0.6988,
+        0.6656
+      ]
+    },
+    {
+      "id": "Q02",
+      "query": "已經收到兩個禮拜了還能退貨嗎",
+      "expected": "POL-001",
+      "rank": 1,
+      "top3": [
+        "POL-001",
+        "POL-012",
+        "POL-002"
+      ],
+      "top3_scores": [
+        0.7244,
+        0.6897,
+        0.6533
+      ]
+    },
+    {
+      "id": "Q03",
+      "query": "電動牙刷拆開用過還可以退嗎？",
+      "expected": "POL-002",
+      "rank": 1,
+      "top3": [
         "POL-002",
+        "POL-001",
+        "POL-012"
+      ],
+      "top3_scores": [
+        0.7144,
+        0.5805,
+        0.5349
+      ]
+    },
+    {
+      "id": "Q04",
+      "query": "內衣開封了能不能退",
+      "expected": "POL-002",
+      "rank": 1,
+      "top3": [
+        "POL-002",
+        "POL-001",
+        "POL-012"
+      ],
+      "top3_scores": [
+        0.6465,
+        0.5915,
+        0.5789
+      ]
+    },
+    {
+      "id": "Q05",
+      "query": "退款超過一千塊為什麼要等主管？",
+      "expected": "POL-003",
+      "rank": 1,
+      "top3": [
+        "POL-003",
+        "POL-006",
+        "POL-001"
+      ],
+      "top3_scores": [
+        0.7159,
+        0.613,
+        0.5713
+      ]
+    },
+    {
+      "id": "Q06",
+      "query": "退款金額多少以上需要人工審核",
+      "expected": "POL-003",
+      "rank": 1,
+      "top3": [
+        "POL-003",
+        "POL-006",
+        "POL-001"
+      ],
+      "top3_scores": [
+        0.7864,
+        0.6135,
+        0.6063
+      ]
+    },
+    {
+      "id": "Q07",
+      "query": "VIP 加上活動折扣最多可以便宜多少",
+      "expected": "POL-004",
+      "rank": 1,
+      "top3": [
+        "POL-004",
+        "POL-006",
+        "POL-011"
+      ],
+      "top3_scores": [
+        0.7425,
+        0.6184,
+        0.5319
+      ]
+    },
+    {
+      "id": "Q08",
+      "query": "全站最低可以打到幾折",
+      "expected": "POL-004",
+      "rank": 1,
+      "top3": [
+        "POL-004",
+        "POL-011",
         "POL-006"
       ],
-      "top_score": 0.5019,
-      "rank": 1,
-      "hit@3": true
+      "top3_scores": [
+        0.6105,
+        0.4991,
+        0.4874
+      ]
     },
     {
-      "id": "Q2",
-      "query": "超過七天鑑賞期還可以退貨嗎？",
-      "expected": "POL-001",
-      "retrieved_top3": [
-        "POL-001",
-        "POL-002",
-        "POL-003"
-      ],
-      "top_score": 0.5808,
-      "rank": 1,
-      "hit@3": true
-    },
-    {
-      "id": "Q3",
-      "query": "電動牙刷拆封後能不能申請退貨？",
-      "expected": "POL-002",
-      "retrieved_top3": [
-        "POL-001",
-        "POL-002",
-        "POL-003"
-      ],
-      "top_score": 0.577,
-      "rank": 2,
-      "hit@3": true
-    },
-    {
-      "id": "Q4",
-      "query": "貼身衣物或美妝保養品開封後可以退嗎？",
-      "expected": "POL-002",
-      "retrieved_top3": [
-        "POL-002",
-        "POL-001",
-        "POL-003"
-      ],
-      "top_score": 0.5114,
-      "rank": 1,
-      "hit@3": true
-    },
-    {
-      "id": "Q5",
-      "query": "退款金額超過 1000 元需要主管審批嗎？",
-      "expected": "POL-003",
-      "retrieved_top3": [
-        "POL-003",
-        "POL-001",
-        "POL-002"
-      ],
-      "top_score": 0.582,
-      "rank": 1,
-      "hit@3": true
-    },
-    {
-      "id": "Q6",
-      "query": "VIP 折扣和活動優惠併用最高可以打幾折？",
-      "expected": "POL-004",
-      "retrieved_top3": [
-        "POL-004",
-        "POL-006",
-        "POL-003"
-      ],
-      "top_score": 0.5025,
-      "rank": 1,
-      "hit@3": true
-    },
-    {
-      "id": "Q7",
-      "query": "請問全站折扣上限是多少？",
-      "expected": "POL-004",
-      "retrieved_top3": [
-        "POL-004",
-        "POL-006",
-        "POL-003"
-      ],
-      "top_score": 0.4934,
-      "rank": 1,
-      "hit@3": true
-    },
-    {
-      "id": "Q8",
-      "query": "消費滿多少錢可以免運費？",
+      "id": "Q09",
+      "query": "買多少錢以上不用付運費",
       "expected": "POL-005",
-      "retrieved_top3": [
-        "POL-005",
-        "POL-006",
-        "POL-002"
-      ],
-      "top_score": 0.5044,
       "rank": 1,
-      "hit@3": true
-    },
-    {
-      "id": "Q9",
-      "query": "物流延遲太久出貨幾天會給補償？",
-      "expected": "POL-005",
-      "retrieved_top3": [
+      "top3": [
         "POL-005",
-        "POL-006",
-        "POL-002"
+        "POL-016",
+        "POL-013"
       ],
-      "top_score": 0.5953,
-      "rank": 1,
-      "hit@3": true
+      "top3_scores": [
+        0.7023,
+        0.5951,
+        0.5545
+      ]
     },
     {
       "id": "Q10",
-      "query": "收到破損商品客訴 VIP 可以拿到多少補償折價券？",
+      "query": "下單之後多久會寄出",
+      "expected": "POL-005",
+      "rank": 1,
+      "top3": [
+        "POL-005",
+        "POL-012",
+        "POL-014"
+      ],
+      "top3_scores": [
+        0.6807,
+        0.6242,
+        0.606
+      ]
+    },
+    {
+      "id": "Q11",
+      "query": "東西送來整個壞掉我很生氣，有補償嗎",
       "expected": "POL-006",
-      "retrieved_top3": [
+      "rank": 1,
+      "top3": [
         "POL-006",
+        "POL-007",
+        "POL-013"
+      ],
+      "top3_scores": [
+        0.6219,
+        0.6067,
+        0.5965
+      ]
+    },
+    {
+      "id": "Q12",
+      "query": "吹風機壞了可以免費修嗎",
+      "expected": "POL-007",
+      "rank": 1,
+      "top3": [
+        "POL-007",
+        "POL-002",
+        "POL-012"
+      ],
+      "top3_scores": [
+        0.5758,
+        0.5148,
+        0.5011
+      ]
+    },
+    {
+      "id": "Q13",
+      "query": "手機送修大概要多久",
+      "expected": "POL-007",
+      "rank": 1,
+      "top3": [
+        "POL-007",
+        "POL-001",
+        "POL-015"
+      ],
+      "top3_scores": [
+        0.664,
+        0.571,
+        0.5626
+      ]
+    },
+    {
+      "id": "Q14",
+      "query": "我要報帳，發票可以打統編嗎",
+      "expected": "POL-008",
+      "rank": 1,
+      "top3": [
+        "POL-008",
+        "POL-009",
+        "POL-016"
+      ],
+      "top3_scores": [
+        0.7304,
+        0.4829,
+        0.4713
+      ]
+    },
+    {
+      "id": "Q15",
+      "query": "可以刷卡分期嗎",
+      "expected": "POL-009",
+      "rank": 1,
+      "top3": [
+        "POL-009",
+        "POL-006",
+        "POL-011"
+      ],
+      "top3_scores": [
+        0.7016,
+        0.527,
+        0.5133
+      ]
+    },
+    {
+      "id": "Q16",
+      "query": "轉帳要在多久內付款",
+      "expected": "POL-009",
+      "rank": 1,
+      "top3": [
+        "POL-009",
+        "POL-005",
+        "POL-012"
+      ],
+      "top3_scores": [
+        0.6759,
+        0.6079,
+        0.6019
+      ]
+    },
+    {
+      "id": "Q17",
+      "query": "地址填錯了可以改嗎",
+      "expected": "POL-010",
+      "rank": 1,
+      "top3": [
+        "POL-010",
+        "POL-008",
+        "POL-015"
+      ],
+      "top3_scores": [
+        0.6344,
+        0.5488,
+        0.5352
+      ]
+    },
+    {
+      "id": "Q18",
+      "query": "點數可以抵多少錢",
+      "expected": "POL-011",
+      "rank": 1,
+      "top3": [
+        "POL-011",
         "POL-004",
+        "POL-006"
+      ],
+      "top3_scores": [
+        0.7262,
+        0.6015,
+        0.5602
+      ]
+    },
+    {
+      "id": "Q19",
+      "query": "衣服尺寸買太小可以換大一號嗎",
+      "expected": "POL-012",
+      "rank": 1,
+      "top3": [
+        "POL-012",
+        "POL-010",
+        "POL-001"
+      ],
+      "top3_scores": [
+        0.647,
+        0.5248,
+        0.5077
+      ]
+    },
+    {
+      "id": "Q20",
+      "query": "不喜歡想退貨，運費誰出",
+      "expected": "POL-013",
+      "rank": 1,
+      "top3": [
+        "POL-013",
+        "POL-005",
+        "POL-003"
+      ],
+      "top3_scores": [
+        0.7486,
+        0.6319,
+        0.5939
+      ]
+    },
+    {
+      "id": "Q21",
+      "query": "預購的商品可以取消嗎",
+      "expected": "POL-014",
+      "rank": 1,
+      "top3": [
+        "POL-014",
+        "POL-010",
+        "POL-002"
+      ],
+      "top3_scores": [
+        0.7468,
+        0.6334,
+        0.5961
+      ]
+    },
+    {
+      "id": "Q22",
+      "query": "我想把我的個人資料刪掉",
+      "expected": "POL-015",
+      "rank": 1,
+      "top3": [
+        "POL-015",
+        "POL-010",
+        "POL-003"
+      ],
+      "top3_scores": [
+        0.6493,
+        0.4946,
+        0.4937
+      ]
+    },
+    {
+      "id": "Q23",
+      "query": "要送人，可以幫我包裝嗎",
+      "expected": "POL-016",
+      "rank": 1,
+      "top3": [
+        "POL-016",
+        "POL-002",
         "POL-005"
       ],
-      "top_score": 0.5379,
+      "top3_scores": [
+        0.6693,
+        0.5203,
+        0.5199
+      ]
+    },
+    {
+      "id": "Q24",
+      "query": "收到的鞋子尺寸不合要怎麼辦",
+      "expected": "POL-012",
       "rank": 1,
-      "hit@3": true
+      "top3": [
+        "POL-012",
+        "POL-001",
+        "POL-010"
+      ],
+      "top3_scores": [
+        0.6759,
+        0.5197,
+        0.5101
+      ]
     }
   ]
 }
