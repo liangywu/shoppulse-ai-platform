@@ -44,6 +44,19 @@ class SQLiteStateStore:
                     created_at TEXT NOT NULL
                 )
             """)
+            # 存檔點：每個 Worker 的完整對話、用量與狀態，用來從斷點續跑
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS checkpoints (
+                    session_id TEXT NOT NULL,
+                    worker_index INTEGER NOT NULL,
+                    agent_name TEXT NOT NULL,
+                    skill_name TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    state_json TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY (session_id, worker_index)
+                )
+            """)
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS audit_logs (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -139,6 +152,32 @@ class SQLiteStateStore:
                     risk_level, decision, reason, now,
                 ),
             )
+
+    def save_checkpoint(self, session_id: str, worker_index: int, state: Dict[str, Any]) -> None:
+        now = datetime.now(timezone.utc).isoformat()
+        with self._conn() as conn:
+            conn.execute(
+                """
+                INSERT INTO checkpoints (session_id, worker_index, agent_name, skill_name, status, state_json, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(session_id, worker_index) DO UPDATE SET
+                    status=excluded.status, state_json=excluded.state_json, updated_at=excluded.updated_at
+                """,
+                (session_id, worker_index, state["agent_name"], state["skill_name"], state["status"],
+                 json.dumps(state, ensure_ascii=False), now),
+            )
+
+    def load_checkpoints(self, session_id: str) -> List[Dict[str, Any]]:
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT state_json FROM checkpoints WHERE session_id = ? ORDER BY worker_index", (session_id,)
+            ).fetchall()
+        return [json.loads(r["state_json"]) for r in rows]
+
+    def get_session(self, session_id: str) -> Dict[str, Any] | None:
+        with self._conn() as conn:
+            row = conn.execute("SELECT * FROM sessions WHERE session_id = ?", (session_id,)).fetchone()
+        return dict(row) if row else None
 
     def get_session_history(self, session_id: str) -> Dict[str, Any] | None:
         with self._conn() as conn:
