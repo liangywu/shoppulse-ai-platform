@@ -1,7 +1,12 @@
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: shoppulse
+# ShopPulse API 的 Kubernetes 部署（Docker Desktop 內建 Kubernetes）
+#
+# 模型服務（Ollama）、向量資料庫（Qdrant）與 Langfuse 沿用 docker compose 那一套，Pod 透過 host.docker.internal 連到主機上開放的埠，
+# 不必在 K8s 裡再下載一次好幾 GB 的模型。
+#
+# 部署順序（見 README）：
+#   kubectl apply -f k8s/namespace.yaml
+#   kubectl create secret generic shoppulse-secret -n shoppulse --from-env-file=.env
+#   kubectl apply -f k8s/all-in-one.yaml
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -9,22 +14,12 @@ metadata:
   name: shoppulse-config
   namespace: shoppulse
 data:
-  LLM_BASE_URL: "https://api.openai.com/v1"
-  LLM_MODEL: "gpt-4o-mini"
-  MAX_AGENT_STEPS: "6"
-  MAX_SESSION_COST_USD: "0.05"
-  REFUND_APPROVAL_THRESHOLD_TWD: "1000"
-  ACTIVE_SUPPORT_SKILL: "order_support_v2"
-  LANGFUSE_ENABLED: "false"
----
-apiVersion: v1
-kind: Secret
-metadata:
-  name: shoppulse-secret
-  namespace: shoppulse
-type: Opaque
-stringData:
-  OPENAI_API_KEY: ""
+  LLM_BASE_URL: "http://host.docker.internal:11434/v1"
+  EMBED_BASE_URL: "http://host.docker.internal:11434/v1"
+  LANGFUSE_HOST: "http://host.docker.internal:3000"
+  STATE_DB_PATH: "/app/var/agent_state.db"
+  ECOMMERCE_DB_PATH: "/app/var/ecommerce.db"
+  QDRANT_URL: "http://host.docker.internal:6333"
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -32,8 +27,7 @@ metadata:
   name: shoppulse-data-pvc
   namespace: shoppulse
 spec:
-  accessModes:
-    - ReadWriteOnce
+  accessModes: ["ReadWriteOnce"]
   resources:
     requests:
       storage: 1Gi
@@ -43,8 +37,11 @@ kind: Deployment
 metadata:
   name: shoppulse-api
   namespace: shoppulse
+  labels:
+    app: shoppulse-api
 spec:
-  replicas: 2
+  # 狀態存在 SQLite（單一檔案），所以只跑 1 個副本；要水平擴充需改用 PostgreSQL 等共用資料庫
+  replicas: 1
   selector:
     matchLabels:
       app: shoppulse-api
@@ -57,6 +54,9 @@ spec:
         prometheus.io/port: "8000"
         prometheus.io/path: "/metrics"
     spec:
+      securityContext:
+        runAsNonRoot: true
+        fsGroup: 10001
       containers:
         - name: shoppulse-api
           image: shoppulse-ai-platform:latest
@@ -64,23 +64,22 @@ spec:
           ports:
             - containerPort: 8000
           envFrom:
-            - configMapRef:
-                name: shoppulse-config
             - secretRef:
-                name: shoppulse-secret
+                name: shoppulse-secret      # 從 .env 建立（模型名稱、上限、Langfuse 金鑰）
+            - configMapRef:
+                name: shoppulse-config      # 後載入：覆蓋 .env 裡給主機用的位址
           volumeMounts:
             - name: data-vol
-              mountPath: /app/data
+              mountPath: /app/var
+          resources:
+            requests: {cpu: "100m", memory: "256Mi"}
+            limits: {cpu: "1", memory: "1Gi"}
           readinessProbe:
-            httpGet:
-              path: /health
-              port: 8000
+            httpGet: {path: /livez, port: 8000}
             initialDelaySeconds: 5
             periodSeconds: 10
           livenessProbe:
-            httpGet:
-              path: /health
-              port: 8000
+            httpGet: {path: /livez, port: 8000}
             initialDelaySeconds: 15
             periodSeconds: 20
       volumes:

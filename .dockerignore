@@ -1,0 +1,13 @@
+.git/
+.github/
+.env
+.venv/
+venv/
+__pycache__/
+.pytest_cache/
+data/*.db
+data/vector_db/
+data/qdrant/
+var/
+tests/
+eval/results/

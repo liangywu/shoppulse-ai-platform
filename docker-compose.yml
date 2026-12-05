@@ -1,27 +1,103 @@
+# ShopPulse 全套服務：API + 本地模型（Ollama）+ 向量資料庫（Qdrant）+ Prometheus + Grafana + Langfuse
+# 啟動前先複製 .env.example 成 .env（金鑰與密碼只放 .env，不進 Git）
+#   docker compose up -d --build
+#   docker compose exec ollama ollama pull qwen3:8b
+#   docker compose exec ollama ollama pull bge-m3
+
 services:
+  ollama:
+    image: ollama/ollama:latest
+    container_name: shoppulse-ollama
+    ports:
+      - "127.0.0.1:11434:11434"   # 只開給本機：主機上的 eval 腳本與 K8s 會用到
+    volumes:
+      - ollama_models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      retries: 10
+    restart: unless-stopped
+
+  qdrant:
+    image: qdrant/qdrant:v1.19.2
+    container_name: shoppulse-qdrant
+    ports:
+      - "127.0.0.1:6333:6333"     # 只開給本機：dashboard 在 http://localhost:6333/dashboard
+    volumes:
+      - qdrant_storage:/qdrant/storage
+    healthcheck:
+      test: ["CMD", "bash", "-c", ":> /dev/tcp/127.0.0.1/6333"]
+      interval: 10s
+      retries: 10
+    restart: unless-stopped
+
   shoppulse-api:
     build: .
+    image: shoppulse-ai-platform:latest
     container_name: shoppulse-api
     ports:
       - "8000:8000"
     env_file:
-      - .env.example
+      - .env
     environment:
+      # 容器裡要用服務名稱連線，覆蓋 .env 裡給主機用的 localhost
+      - LLM_BASE_URL=http://ollama:11434/v1
+      - EMBED_BASE_URL=http://ollama:11434/v1
       - LANGFUSE_HOST=http://langfuse:3000
+      - STATE_DB_PATH=/app/var/agent_state.db
+      - ECOMMERCE_DB_PATH=/app/var/ecommerce.db
+      - QDRANT_URL=http://qdrant:6333
     volumes:
-      - shoppulse_data:/app/data
+      - shoppulse_var:/app/var
     depends_on:
-      - langfuse
+      ollama:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+      langfuse:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/livez')"]
+      interval: 10s
+      retries: 10
+    restart: unless-stopped
+
+  # 跑測試與評估用的工具容器（不常駐）：專案資料夾整個掛進去，結果直接寫回專案
+  #   docker compose run --rm eval pytest -v
+  #   docker compose run --rm eval python -m eval.run_rag_eval --save-baseline
+  #   docker compose run --rm eval python -m eval.run_self_improvement
+  eval:
+    image: shoppulse-ai-platform:latest
+    profiles: ["tools"]
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    working_dir: /app
+    volumes:
+      - .:/app
+    env_file:
+      - .env
+    environment:
+      - LLM_BASE_URL=http://ollama:11434/v1
+      - EMBED_BASE_URL=http://ollama:11434/v1
+      - QDRANT_URL=http://qdrant:6333
+      - LANGFUSE_ENABLED=false
+      - HOME=/tmp
+    depends_on:
+      ollama:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+    command: ["pytest", "-v"]
 
   prometheus:
     image: prom/prometheus:v2.54.1
     container_name: shoppulse-prometheus
     ports:
-      - "9090:9090"
+      - "127.0.0.1:9090:9090"
     volumes:
       - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
     depends_on:
       - shoppulse-api
+    restart: unless-stopped
 
   grafana:
     image: grafana/grafana:11.2.0
@@ -30,23 +106,29 @@ services:
       - "3001:3000"
     environment:
       - GF_SECURITY_ADMIN_USER=admin
-      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
       - GF_USERS_ALLOW_SIGN_UP=false
     volumes:
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
     depends_on:
       - prometheus
+    restart: unless-stopped
 
   langfuse-db:
     image: postgres:16-alpine
     container_name: shoppulse-langfuse-db
     environment:
       - POSTGRES_USER=postgres
-      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_PASSWORD=${LANGFUSE_DB_PASSWORD:-postgres}
       - POSTGRES_DB=langfuse
     volumes:
       - langfuse_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
 
   langfuse:
     image: langfuse/langfuse:2
@@ -54,14 +136,28 @@ services:
     ports:
       - "3000:3000"
     environment:
-      - DATABASE_URL=postgresql://postgres:postgres@langfuse-db:5432/langfuse
-      - NEXTAUTH_SECRET=shoppulse-demo-nextauth-secret-key-2026
-      - SALT=shoppulse-demo-salt-key-2026
+      - DATABASE_URL=postgresql://postgres:${LANGFUSE_DB_PASSWORD:-postgres}@langfuse-db:5432/langfuse
+      - NEXTAUTH_SECRET=${LANGFUSE_NEXTAUTH_SECRET:?請在 .env 設定 LANGFUSE_NEXTAUTH_SECRET}
+      - SALT=${LANGFUSE_SALT:?請在 .env 設定 LANGFUSE_SALT}
       - NEXTAUTH_URL=http://localhost:3000
       - TELEMETRY_ENABLED=false
+      # 第一次啟動時自動建立組織、專案、API 金鑰與登入帳號（金鑰與 .env 一致，API 才送得進來）
+      - LANGFUSE_INIT_ORG_ID=shoppulse
+      - LANGFUSE_INIT_ORG_NAME=ShopPulse
+      - LANGFUSE_INIT_PROJECT_ID=shoppulse-ai
+      - LANGFUSE_INIT_PROJECT_NAME=ShopPulse AI Platform
+      - LANGFUSE_INIT_PROJECT_PUBLIC_KEY=${LANGFUSE_PUBLIC_KEY}
+      - LANGFUSE_INIT_PROJECT_SECRET_KEY=${LANGFUSE_SECRET_KEY}
+      - LANGFUSE_INIT_USER_EMAIL=${LANGFUSE_INIT_USER_EMAIL:-admin@shoppulse.local}
+      - LANGFUSE_INIT_USER_NAME=admin
+      - LANGFUSE_INIT_USER_PASSWORD=${LANGFUSE_INIT_USER_PASSWORD:?請在 .env 設定 LANGFUSE_INIT_USER_PASSWORD}
     depends_on:
-      - langfuse-db
+      langfuse-db:
+        condition: service_healthy
+    restart: unless-stopped
 
 volumes:
-  shoppulse_data:
+  ollama_models:
+  qdrant_storage:
+  shoppulse_var:
   langfuse_pgdata:

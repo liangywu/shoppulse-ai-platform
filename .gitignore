@@ -5,5 +5,7 @@ venv/
 .env
 data/*.db
 data/vector_db/
+data/qdrant/
+var/
 .pytest_cache/
 .ruff_cache/

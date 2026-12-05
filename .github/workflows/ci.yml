@@ -1,43 +1,92 @@
-name: ShopPulse Enterprise CI
+name: ShopPulse CI
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [main, master]
   pull_request:
-    branches: [ main, master ]
+    branches: [main, master]
 
 jobs:
-  test-and-eval:
+  unit-tests:
+    # Harness 機制測試：權限、上限、工具迴圈、狀態、路由、MCP server（測試用 FakeLLM，不需要模型）
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Python 3.11
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: pytest -v
 
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-
-      - name: Run unit & integration tests (Harness + 2 MCP Servers + Multi-Agent)
-        run: pytest -v
-
-      - name: Run RAG Vector Store Evaluation
-        run: python eval/run_rag_eval.py
-
-      - name: Run Self-Improvement Verification (v1 -> v2)
-        run: python eval/run_self_improvement.py
-
-  docker-build-check:
+  rag-eval:
+    # 用真的 embedding 模型跑 RAG 檢索評估，分數比基準退步超過 0.05 就擋下
     runs-on: ubuntu-latest
-    needs: test-and-eval
+    needs: unit-tests
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Cache Ollama models
+        uses: actions/cache@v4
+        with:
+          path: ~/.ollama
+          key: ollama-bge-m3
+      - name: Start Ollama and pull embedding model
+        run: |
+          docker run -d --name ollama -p 11434:11434 -v ~/.ollama:/root/.ollama ollama/ollama
+          for i in $(seq 1 30); do curl -sf http://localhost:11434/api/version && break; sleep 2; done
+          docker exec ollama ollama pull bge-m3
+          sudo chown -R "$USER" ~/.ollama
+      - name: Run RAG evaluation against baseline
+        env:
+          LLM_BASE_URL: http://localhost:11434/v1
+          EMBED_MODEL: bge-m3
+        run: python -m eval.run_rag_eval --baseline eval/results/rag_baseline.json
+      - name: Write report to job summary
+        if: always()
+        run: cat eval/results/rag_eval_report.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rag-eval-report
+          path: eval/results/rag_eval_report.*
 
-      - name: Verify Docker image builds cleanly
+  docker-build:
+    # 建置 image、用 Trivy 掃描漏洞（結果寫進 job summary，不擋 CI：base image 的漏洞要等上游修補），並產生 SBOM
+    runs-on: ubuntu-latest
+    needs: unit-tests
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
         run: docker build -t shoppulse-ai-platform:ci .
+      - name: Trivy vulnerability scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: shoppulse-ai-platform:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "0"
+          format: table
+          output: trivy.txt
+      - name: Write scan result to job summary
+        run: |
+          echo '## Trivy 掃描（HIGH / CRITICAL，已有修補版本者）' >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          cat trivy.txt >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+      - name: Generate SBOM (CycloneDX)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: shoppulse-ai-platform:ci
+          format: cyclonedx
+          output: sbom.cdx.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom-and-scan
+          path: |
+            sbom.cdx.json
+            trivy.txt
