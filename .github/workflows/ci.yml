@@ -90,3 +90,29 @@ jobs:
           path: |
             sbom.cdx.json
             trivy.txt
+
+  compose-validate:
+    # 驗證 compose.yaml 在沒有 .env 的全新 checkout 下就能解析（一行啟動的前提）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate compose.yaml without .env
+        run: |
+          test ! -f .env
+          docker compose -f compose.yaml config -q
+          docker compose -f compose.yaml config --services
+
+  k8s-validate:
+    # K8s manifest 驗證：kustomize build 產出後用 kubeconform 做 schema 檢查
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install kustomize and kubeconform
+        run: |
+          curl -sL "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv5.4.3/kustomize_v5.4.3_linux_amd64.tar.gz" | tar xz -C /tmp
+          curl -sL "https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz" | tar xz -C /tmp
+          sudo install -m 0755 /tmp/kustomize /tmp/kubeconform /usr/local/bin/
+          kustomize version
+          kubeconform -v
+      - name: kustomize build and kubeconform validate
+        run: kustomize build k8s/ | kubeconform -strict -summary -kubernetes-version 1.30.0

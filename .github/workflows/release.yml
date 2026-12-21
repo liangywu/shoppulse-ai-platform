@@ -1,6 +1,6 @@
 name: Release image
 
-# 推一個 v 開頭的 tag（例如 v1.0.0）才發布到 GitHub Container Registry
+# 推一個 v 開頭的 tag（評分版本為 v1.0）才發布到 GitHub Container Registry
 on:
   push:
     tags: ["v*"]
@@ -26,7 +26,7 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository }}/api
           tags: |
-            type=semver,pattern={{version}}
+            type=ref,event=tag
             type=sha
       - uses: docker/build-push-action@v6
         with:

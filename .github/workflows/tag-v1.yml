@@ -1,0 +1,35 @@
+name: Tag v1.0 after CI passes
+
+# 評分只看 v1.0 tag。這個 workflow 在 main 的 ShopPulse CI 全部通過後，
+# 若 v1.0 tag 還不存在，就把 v1.0 建在該次 CI 通過的 commit 上，
+# 確保 v1.0 指向的版本就是 CI 綠燈的版本。tag 已存在時不移動它。
+
+on:
+  workflow_run:
+    workflows: ["ShopPulse CI"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  tag:
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+      - name: Create v1.0 tag if it does not exist
+        run: |
+          if git rev-parse -q --verify refs/tags/v1.0 >/dev/null; then
+            echo "v1.0 tag already exists at $(git rev-list -n 1 v1.0); not moving it."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git tag -a v1.0 -m "ShopPulse final project v1.0 (CI passed on main)" "${{ github.event.workflow_run.head_sha }}"
+            git push origin v1.0
+            echo "Created v1.0 at ${{ github.event.workflow_run.head_sha }}"
+          fi
