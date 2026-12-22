@@ -59,6 +59,16 @@ class OrderStore:
                          float(o["amount"]), int(o["days_since_delivery"]), 1 if o["opened"] else 0, o["status"]),
                     )
 
+    def reset_demo(self) -> Dict[str, Any]:
+        """把示範訂單重置回 seed 狀態（demo 前用，避免訂單已被先前測試退款）。"""
+        with self._conn() as conn:
+            conn.execute("DELETE FROM escalation_tickets")
+            conn.execute("DELETE FROM orders")
+        self._init_db()
+        with self._conn() as conn:
+            n = conn.execute("SELECT COUNT(*) FROM orders").fetchone()[0]
+        return {"reset": True, "orders": n}
+
     def lookup_order(self, order_id: str) -> Dict[str, Any]:
         oid = order_id.upper().strip()
         with self._conn() as conn:

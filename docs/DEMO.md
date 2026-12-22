@@ -20,6 +20,7 @@ docker compose ps
 - `docker compose ps` 應該只看到 ollama、qdrant、shoppulse-api 在跑（ollama-init 已結束是正常）。
 - api 不再相依 langfuse，所以重啟 api 不會把監測服務拉回來。
 - 開 http://localhost:8000 ，確認上方顯示模型 `qwen3:4b`、MCP 工具 6 個。
+- 先按控制台「重置示範訂單」，把訂單狀態還原（先前測試退款過的訂單會變回 DELIVERED）。
 - 暖機：先送一題「買多少錢以上不用付運費？」讓模型載入記憶體（keep-alive 30 分鐘），
   順便確認回答引用 POL-005。暖機那題慢是正常的，之後不要關 Docker。
 - 關閉：`docker compose down`（**不要加 `-v`**，會刪掉已下載模型）。

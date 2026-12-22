@@ -21,6 +21,7 @@ from src.mcp_servers.mcp_client import MCPClientManager
 from src.monitoring.telemetry import TelemetryManager, TraceRecorder
 
 HARNESS_RULES = """# Harness 規則
+- 禁止輸出思考、分析或計畫敘述。你的輸出只能是工具呼叫，或給顧客的最終回覆。
 - 繁體中文回覆，簡短（150 字內），引用政策編號 POL-xxx。
 - 需要資料就呼叫工具，不編造訂單、政策或金額。已知訂單編號時，同一步同時呼叫 lookup_order 與 search_policy_kb（top_k=2）；search_policy_kb 全程最多呼叫一次。
 - 工具結果顯示 blocked_by_governance：不要重試，向顧客說明原因與後續流程。工具錯誤就修正參數。
@@ -206,7 +207,7 @@ class SelfBuiltAgentLoop:
             if not res.tool_calls:
                 final_answer = res.content.strip()
                 if ((not final_answer
-                        or (not tools_called and not governance_events
+                        or (not governance_events
                             and res.completion_tokens >= self.settings.llm_max_tokens))
                         and not unsupported_claims(final_answer, tools_called)
                         and verify_retries < MAX_VERIFY_RETRIES):

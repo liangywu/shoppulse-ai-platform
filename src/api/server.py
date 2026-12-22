@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from config.settings import get_settings
 from src.agents.orchestrator import MultiAgentOrchestrator, ResumeError
 from src.harness.state_store import SQLiteStateStore
+from src.mcp_servers.ecommerce_ops_server import OrderStore
 from src.mcp_servers.mcp_client import MCPClientManager
 from src.monitoring.telemetry import TelemetryManager
 
@@ -82,6 +83,12 @@ def health():
         "registered_tools": [t["name"] for t in state["mcp"].all_tools],
         "langfuse": langfuse,
     }
+
+
+@app.post("/api/reset-demo")
+def reset_demo():
+    """重置示範訂單回初始狀態（demo 前按一次，避免訂單已被先前測試退款）。"""
+    return OrderStore(state["settings"].ecommerce_db_path).reset_demo()
 
 
 @app.post("/api/chat")
