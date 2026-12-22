@@ -266,7 +266,9 @@ class SelfBuiltAgentLoop:
                         except Exception as exc:  # MCP server 回報錯誤：交還給模型處理
                             output = {"error": f"{type(exc).__name__}: {exc}"}
                         tools_called.append(call.name)
-                        if call.name == "search_policy_kb" and not (isinstance(output, dict) and output.get("error")):
+                        if call.name == "search_policy_kb":
+                            # 查過一次就不再查（即使失敗）：重查在本機 CPU 上要多花數分鐘，
+                            # 失敗時模型應改用其他工具或直接說明無法確認。
                             policy_searched = True
                         self.telemetry.record_tool_call(call.name)
                         action = "MCP_TOOL_CALL"
