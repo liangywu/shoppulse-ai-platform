@@ -6,10 +6,10 @@
 
 | 檔名 | 內容 | 對應項目 |
 |---|---|---|
-| `grafana.png` | 本機 Grafana（http://localhost:3001）ShopPulse dashboard 截圖，畫面要有實際請求的數據 | 加分：監測 |
+| `grafana.png` | ✅ 2026-12-22 本機實測：ShopPulse dashboard，客服請求 3、tokens 17070、治理攔截 1 | 加分：監測 |
 | `langfuse-trace.png` | 本機 Langfuse（http://localhost:3000）一條 trace 截圖，看得到模型呼叫與工具呼叫 | 加分：監測（與 Grafana 擇一即可，兩個都有更好） |
-| `ci-green.png` | GitHub Actions 最新一次 ShopPulse CI 全部 job 綠燈截圖 | S4 |
-| `trivy.png` | CI 的 Trivy 掃描結果（job summary 或 artifact 內容）截圖 | 加分：安全 |
+| `ci-green.png` | ✅ 2026-12-22 ShopPulse CI #29 Success，五個 job 全綠 | S4 |
+| `trivy.png` | ✅ 2026-12-22 CI Trivy 掃描 summary（HIGH/CRITICAL 已有修補者 0 個） | 加分：安全 |
 | `demo.png` | ✅ 2026-12-22 本機實測：大額退款被攔截（PENDING_APPROVAL、POL-003） | S6 備案 |
 | `demo-resume.png` | ✅ 2026-12-22 本機實測：主管核准後從存檔點續跑完成退款 | S6 備案、加分：狀態保存 |
 
