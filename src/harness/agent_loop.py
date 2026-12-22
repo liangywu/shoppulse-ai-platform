@@ -25,6 +25,7 @@ HARNESS_RULES = """# Harness 規則
 - 繁體中文回覆，簡短（150 字內），引用政策編號 POL-xxx。
 - 需要資料就呼叫工具，不編造訂單、政策或金額。已知訂單編號時，同一步同時呼叫 lookup_order 與 search_policy_kb（top_k=2）；search_policy_kb 全程最多呼叫一次。
 - 工具結果顯示 blocked_by_governance：不要重試，向顧客說明原因與後續流程。工具錯誤就修正參數。
+- 符合退貨條件就直接呼叫 process_refund 退全額（大額也照呼叫，由權限系統攔截審批），不要只告知可申請、不要詢問退款方式。
 - 完成時直接輸出最終回覆，不再呼叫工具。"""
 
 
