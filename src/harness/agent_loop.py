@@ -20,12 +20,11 @@ from src.llm.client import LLMClient, LLMError, mcp_tools_to_openai
 from src.mcp_servers.mcp_client import MCPClientManager
 from src.monitoring.telemetry import TelemetryManager, TraceRecorder
 
-HARNESS_RULES = """# Harness 規則（所有 Agent 共同遵守）
-- 你是 ShopPulse 電商客服 Agent，一律用繁體中文回覆顧客。
-- 需要資料時呼叫工具，不要編造訂單內容、政策條款或金額。
-- 工具結果若顯示「blocked_by_governance」，代表 harness 擋下了這個動作：不要重試同一個動作，向顧客說明原因與後續流程。
-- 工具結果若是錯誤，請修正參數或改用其他做法。
-- 完成時直接輸出給顧客的最終回覆（不要再呼叫工具）。"""
+HARNESS_RULES = """# Harness 規則
+- 繁體中文回覆，簡短（150 字內），引用政策編號 POL-xxx。
+- 需要資料就呼叫工具，不編造訂單、政策或金額。已知訂單編號時，同一步同時呼叫 lookup_order 與 search_policy_kb（top_k=2）；search_policy_kb 全程最多呼叫一次。
+- 工具結果顯示 blocked_by_governance：不要重試，向顧客說明原因與後續流程。工具錯誤就修正參數。
+- 完成時直接輸出最終回覆，不再呼叫工具。"""
 
 
 # 回饋層：回答中「宣稱已完成的動作」→ 必須成功執行過的工具
@@ -126,6 +125,8 @@ class SelfBuiltAgentLoop:
             ]
             tools_called = []
         tools = mcp_tools_to_openai(self.mcp.all_tools)
+        # 同一任務政策只查一次：續跑時若先前已查過也算數，避免重複檢索拖慢 demo
+        policy_searched = "search_policy_kb" in tools_called
         governance_events: List[Dict[str, Any]] = []
         pending_actions: List[Dict[str, Any]] = []
         status = "COMPLETED"
@@ -232,7 +233,12 @@ class SelfBuiltAgentLoop:
             for call in res.tool_calls:
                 t0 = time.perf_counter()
                 args, err = parse_arguments(call.arguments_raw)
-                if err:
+                if not err and call.name == "search_policy_kb" and policy_searched:
+                    # 重複查政策直接攔下（不執行、不寫審計為工具呼叫），請模型用先前結果繼續
+                    output = {"already_searched": True,
+                              "note": "本任務已查過政策，請用先前 search_policy_kb 的結果（含 POL 編號）繼續，不要再查。"}
+                    verdict_value, action = "DEDUPED", "DEDUPED_TOOL_CALL"
+                elif err:
                     output: Dict[str, Any] = {"error": err, "raw_arguments": call.arguments_raw[:200]}
                     verdict_value, action = "INVALID_ARGS", "INVALID_ARGS"
                 else:
@@ -260,6 +266,8 @@ class SelfBuiltAgentLoop:
                         except Exception as exc:  # MCP server 回報錯誤：交還給模型處理
                             output = {"error": f"{type(exc).__name__}: {exc}"}
                         tools_called.append(call.name)
+                        if call.name == "search_policy_kb" and not (isinstance(output, dict) and output.get("error")):
+                            policy_searched = True
                         self.telemetry.record_tool_call(call.name)
                         action = "MCP_TOOL_CALL"
 

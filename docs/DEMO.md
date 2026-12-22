@@ -1,14 +1,37 @@
 # Demo 腳本（S6 發表）
 
-目標：在時間內走完一個完整任務，並說明架構。原則是任務短、路徑確定、事先暖機；本機 CPU 推論一個請求約 1–3 分鐘，不要在現場臨時想題目。
+目標：在時間內走完一個完整任務，並說明架構。原則是任務短、路徑確定、事先暖機。
+2026-12-22 本機實測：qwen3:8b 約 3.3 token/秒、情境①超過 350 秒（功能正確但太慢），
+故預設模型改 qwen3:4b 並做速度優化（輸出上限 320 token、政策只查一次、無客訴關鍵字不呼叫路由模型）。
+優化後速度**尚未實機驗證**，發表前務必照下面輕量模式計時一次。
 
-## 發表前準備（前一天或當天提早）
+## 輕量模式啟動（PowerShell，demo 用這個）
 
-1. `docker compose up --build` 啟動整套，等 http://localhost:8000 控制台打開、模型狀態正常。第一次啟動要下載模型，務必提前完成，不要在現場下載。
-2. 暖機：先送一題簡單問題，讓模型載入記憶體，確認回答正常。
-3. 依下面腳本完整走一次並計時，確認每一步的實際回答；模型輸出有隨機性，若某題回答不穩，換備用題。
-4. 準備備案：把走通的那次畫面截圖存進 `docs/evidence/`，現場模型卡住或超時就切截圖說明架構與流程，不要現場除錯。
-5. 開好要展示的分頁：控制台（:8000）、GitHub repo 的 README 評分對照、Actions 綠燈頁、Grafana（:3001）。
+只開必要服務（ollama、qdrant、api），不開 Langfuse/Grafana/Prometheus，省記憶體與 CPU。
+在專案資料夾依序打（每一行打完按 Enter）：
+
+```powershell
+docker compose stop langfuse langfuse-db grafana prometheus
+$env:LANGFUSE_ENABLED = "false"
+docker compose up -d --build ollama qdrant shoppulse-api
+docker compose ps
+```
+
+- `docker compose ps` 應該只看到 ollama、qdrant、shoppulse-api 在跑（ollama-init 已結束是正常）。
+- api 不再相依 langfuse，所以重啟 api 不會把監測服務拉回來。
+- 開 http://localhost:8000 ，確認上方顯示模型 `qwen3:4b`、MCP 工具 6 個。
+- 暖機：先送一題「買多少錢以上不用付運費？」讓模型載入記憶體（keep-alive 30 分鐘），
+  順便確認回答引用 POL-005。暖機那題慢是正常的，之後不要關 Docker。
+- 關閉：`docker compose down`（**不要加 `-v`**，會刪掉已下載模型）。
+
+完整版（一行啟動，含監測）仍是 `docker compose up --build`；Grafana/Langfuse 截圖另外開完整版拍，不要在 demo 當天才第一次開。
+
+## 計時與截圖（重測時做）
+
+1. 情境①：按控制台情境①送出，計時到回覆完成，截圖（要看得到回覆與秒數）。
+2. 情境②：按情境②（ORD-1003 大額退款）送出 → 應被攔下顯示待主管核准，截圖；
+   填核准碼 `SUPERVISOR_APPROVED` 按「主管核准後續跑」，等完成後截圖。
+3. 截圖存好交給 Muse 放進 `docs/evidence/`；CI 綠燈與 Trivy 截圖在 GitHub Actions 頁拍。
 
 ## 腳本（約 5–8 分鐘，依老師給的時間調整）
 

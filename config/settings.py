@@ -21,9 +21,11 @@ class Settings(BaseModel):
     # 對話模型：任何 OpenAI 相容端點。預設是本機 Ollama（第 6 週 llm.py 的做法）
     llm_base_url: str = "http://localhost:11434/v1"
     llm_api_key: str = "ollama"  # Ollama 不驗證金鑰；雲端供應商才需要真的金鑰
-    llm_model: str = "qwen3:8b"
+    llm_model: str = "qwen3:4b"  # 預設改小模型：8b 在一般筆電 CPU 太慢（見 docs/DEMO.md）；評估數字是在 8b 取得
     llm_timeout_sec: float = 180.0
     llm_disable_thinking: bool = True  # qwen3 關閉思考模式（見 src/llm/client.py）
+    llm_max_tokens: int = 320  # 每次輸出上限：工具呼叫與簡短回覆足夠，避免 CPU 上無上限生成
+    llm_router_max_tokens: int = 96  # 路由 JSON 上限
 
     # Embedding 模型（RAG 用），預設同一個 Ollama
     embed_base_url: str = "http://localhost:11434/v1"
@@ -39,7 +41,7 @@ class Settings(BaseModel):
     max_agent_steps: int = 8
     max_session_cost_usd: float = 0.05
     refund_approval_threshold_twd: float = 1000.0
-    max_tool_output_chars: int = 4000
+    max_tool_output_chars: int = 1500
 
     active_support_skill: str = "order_support_v2"
 
@@ -72,6 +74,8 @@ def get_settings() -> Settings:
         llm_model=_env("LLM_MODEL", d.llm_model),
         llm_timeout_sec=float(_env("LLM_TIMEOUT_SEC", str(d.llm_timeout_sec))),
         llm_disable_thinking=_env("LLM_DISABLE_THINKING", "true").lower() == "true",
+        llm_max_tokens=int(_env("LLM_MAX_TOKENS", str(d.llm_max_tokens))),
+        llm_router_max_tokens=int(_env("LLM_ROUTER_MAX_TOKENS", str(d.llm_router_max_tokens))),
         embed_base_url=_env("EMBED_BASE_URL", llm_base).rstrip("/"),
         embed_api_key=_env("EMBED_API_KEY", _env("LLM_API_KEY", d.embed_api_key)) or "ollama",
         embed_model=_env("EMBED_MODEL", d.embed_model),

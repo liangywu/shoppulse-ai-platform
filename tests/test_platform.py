@@ -162,7 +162,8 @@ class TestAgentLoop(HarnessTestCase):
         r = self.orch(llm).handle_request("退貨 ORD-1001")
         self.assertEqual(r.status, "COMPLETED")
         self.assertEqual(r.tools_called, ["lookup_order", "process_refund"])
-        self.assertEqual(r.prompt_tokens, 400)  # 路由 1 次 + Worker 3 步，每次 100
+        self.assertEqual(r.prompt_tokens, 300)  # 無客訴關鍵字走快速路徑不呼叫路由模型，Worker 3 步每次 100
+        self.assertEqual(r.routing_method, "KEYWORD_FAST_PATH")
         hist = self.store.get_session_history(r.session_id)
         self.assertEqual([a["decision"] for a in hist["audit_logs"]], ["ALLOW", "ALLOW"])
         # 工具結果有回填給模型
@@ -249,6 +250,15 @@ class TestAgentLoop(HarnessTestCase):
                        answer("已為您建立客訴工單")], route={"workers": ["OrderSupportWorker"]})
         r = self.orch(llm).handle_request("東西壞了")
         self.assertEqual(r.governance_events, [])
+
+    def test_policy_search_deduped(self):
+        # 同一任務第二次 search_policy_kb 不執行，模型收到 already_searched 後用先前結果繼續
+        llm = FakeLLM([tool_call("search_policy_kb", query="退貨", top_k=2),
+                       tool_call("search_policy_kb", query="退貨政策", top_k=2),
+                       answer("依 POL-001 可退貨")], route={"workers": ["OrderSupportWorker"]})
+        r = self.orch(llm).handle_request("退貨政策是什麼")
+        self.assertEqual(r.tools_called, ["search_policy_kb"])
+        self.assertIn("already_searched", llm.seen_messages[2][-1]["content"])
 
     def test_router_fallback_is_recorded(self):
         llm = FakeLLM([answer("處理退款"), answer("已建立客訴")], route=None)

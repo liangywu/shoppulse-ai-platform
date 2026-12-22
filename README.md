@@ -1,6 +1,6 @@
 # ShopPulse：可自我改進的企業電商客服 AI Agent 平台
 
-電商客服情境的 Multi-Agent 系統，個人期末專案。模型在本機 Ollama 執行（`qwen3:8b` 對話、`bge-m3` embedding），外面包一層自建的 Agent Harness，負責權限、上限、存檔與續跑、驗證、審計和可觀測性。
+電商客服情境的 Multi-Agent 系統，個人期末專案。模型在本機 Ollama 執行（預設 `qwen3:4b` 對話、`bge-m3` embedding；2026-12-22 因 8b 在一般筆電 CPU 實測約 3.3 token/秒、demo 太慢而改預設，評估數字仍為 8b 時取得，見 `docs/EVAL.md`），外面包一層自建的 Agent Harness，負責權限、上限、存檔與續跑、驗證、審計和可觀測性。
 
 ## 一行指令啟動
 
@@ -10,7 +10,7 @@
 docker compose up --build
 ```
 
-不需要先建立 `.env`，也不用手動下載模型：`ollama-init` 服務會自動 pull `qwen3:8b` 與 `bge-m3`，API 等模型就緒後才啟動。第一次啟動要下載約 6 GB 模型，請等控制台能打開再操作：http://localhost:8000
+不需要先建立 `.env`，也不用手動下載模型：`ollama-init` 服務會自動 pull `qwen3:4b` 與 `bge-m3`（`.env` 改 `LLM_MODEL` 時 pull 對應模型），API 等模型就緒後才啟動。第一次啟動要下載約 3.7 GB 模型，請等控制台能打開再操作：http://localhost:8000
 
 想改密碼或模型時，再複製 `.env.example` 成 `.env` 覆蓋預設值（`.env` 不進 Git）。compose 裡的預設密碼僅供本機 demo，正式環境必須改掉。
 
@@ -27,7 +27,7 @@ flowchart TD
     H -->|MCP JSON-RPC over stdio| M1[MCP Server: kb_rag_server.py<br/>政策 RAG]
     H -->|MCP JSON-RPC over stdio| M2[MCP Server: ecommerce_ops_server.py<br/>訂單 / 折扣 / 退款 / 工單]
     M1 --> Q[(Qdrant 向量資料庫)]
-    H --> L[Ollama qwen3:8b / bge-m3]
+    H --> L[Ollama qwen3:4b / bge-m3]
     H --> S[(SQLite 狀態與審計)]
     H --> T[Prometheus + Grafana / Langfuse]
 ```
@@ -131,7 +131,7 @@ kubectl get pods,svc -n shoppulse          # http://localhost:30080
 
 ## 已知限制
 
-- 本機 CPU 推論，一個請求通常要 1–3 分鐘；有 NVIDIA 顯卡會快很多。Demo 前請先暖機並計時，見 [`docs/DEMO.md`](docs/DEMO.md)。
+- 本機 CPU 推論延遲高：2026-12-22 實測 qwen3:8b 約 3.3 token/秒、單一任務超過 350 秒，故預設改 qwen3:4b 並加上輸出上限、政策查詢去重、路由快速路徑；優化後速度尚未在實機驗證，Demo 前請照 [`docs/DEMO.md`](docs/DEMO.md) 輕量模式暖機並計時。
 - 知識庫只有 16 份政策文件，RAG 分數高不代表大規模時也一樣好。
 - 宣稱驗證與提示注入偵測都是規則比對，只涵蓋已知的說法；真正的防線是工具權限。
 - 狀態存在 SQLite，所以 K8s 只跑 1 個副本；要水平擴充需改用 PostgreSQL。

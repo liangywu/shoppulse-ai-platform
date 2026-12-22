@@ -41,9 +41,9 @@ class PolicyKB:
             self.store.ensure_index(json.loads(self.kb_path.read_text(encoding="utf-8")))
             self._ready = True
 
-    def search(self, query: str, top_k: int = 3) -> Dict[str, Any]:
+    def search(self, query: str, top_k: int = 2) -> Dict[str, Any]:
         self._ensure_index()
-        k = min(max(int(top_k or 3), 1), 5)  # 限制範圍，避免一次塞爆 context
+        k = min(max(int(top_k or 2), 1), 3)  # 限制範圍：回傳越少，模型讀得越快
         hits = self.store.search(query, k)
         return {"query": query, "matched_count": len(hits), "policies": hits}
 
@@ -62,7 +62,7 @@ def build_server(kb: PolicyKB | None = None) -> MCPServer:
     @mcp.tool()
     def search_policy_kb(
         query: Annotated[str, Field(description="顧客的問題或要查的政策關鍵字")],
-        top_k: Annotated[int, Field(description="回傳幾筆，1 到 5，預設 3")] = 3,
+        top_k: Annotated[int, Field(description="回傳幾筆，1 到 3，預設 2")] = 2,
     ) -> Dict[str, Any]:
         """用語意向量檢索（RAG）查詢 ShopPulse 公司政策，回傳最相關的政策條款（含條款編號 POL-xxx 與相似度分數）。"""
         return kb.search(query, top_k)

@@ -29,16 +29,10 @@ WORKERS = {
     "ComplaintEscalationWorker": "處理顧客抱怨與情緒不滿、商品破損、嚴重延遲：安撫、補償折價券、建立客訴升級工單。",
 }
 
-ROUTER_PROMPT = """你是電商客服系統的 Orchestrator，負責把顧客訊息分派給合適的 Worker。
-可用的 Worker：
+ROUTER_PROMPT = """你是 Orchestrator，把顧客訊息分派給 Worker：
 {workers}
-
-規則：
-- 一般問題只派 OrderSupportWorker。
-- 顧客明顯不滿、商品破損或要求補償時，派 ComplaintEscalationWorker。
-- 同時有退貨/退款需求「和」客訴情緒時，兩個都派，OrderSupportWorker 放前面。
-
-只輸出 JSON：{{"workers": ["Worker 名稱", ...], "reason": "一句話說明"}}"""
+一般問題只派 OrderSupportWorker；明顯不滿、破損或要求補償派 ComplaintEscalationWorker；兩者都有就都派（OrderSupportWorker 在前）。
+只輸出 JSON：{{"workers": ["名稱"], "reason": "一句話"}}"""
 
 COMPLAINT_KEYWORDS = ["生氣", "太扯", "爛", "客訴", "破損", "破掉", "摔碎", "延遲", "投訴", "賠償", "補償"]
 RESUMABLE = {"PENDING_APPROVAL", "BUDGET_EXCEEDED", "LLM_ERROR", "BLOCKED"}
@@ -88,6 +82,11 @@ class MultiAgentOrchestrator:
     # ---------- 路由 ----------
     def plan_workers(self, user_message: str) -> tuple[List[str], str, str, int, int]:
         """回傳 (workers, 方法, 理由, prompt_tokens, completion_tokens)。"""
+        # 快速路徑：沒有客訴關鍵字的一般訂單/政策問題確定只派 OrderSupportWorker，
+        # 不必多花一次 LLM 路由呼叫（本機 CPU 每多一次呼叫就多等一輪）。
+        # 有客訴訊號時仍由 LLM 判斷派一個還是兩個 Worker。
+        if not any(k in user_message for k in COMPLAINT_KEYWORDS):
+            return ["OrderSupportWorker"], "KEYWORD_FAST_PATH", "無客訴關鍵字，一般訂單/政策問題", 0, 0
         workers_desc = "\n".join(f"- {k}：{v}" for k, v in WORKERS.items())
         try:
             data, res = self.llm.chat_json(ROUTER_PROMPT.format(workers=workers_desc), user_message)
@@ -133,7 +132,7 @@ class MultiAgentOrchestrator:
         trace = self.telemetry.new_trace(sid, message)
         workers, method, reason, r_pt, r_ct = self.plan_workers(message)
         self.state_store.append_step(
-            sid, 0, "Orchestrator", "ROUTE_PLAN" if method == "LLM" else "ROUTE_FALLBACK",
+            sid, 0, "Orchestrator", "ROUTE_FALLBACK" if method == "KEYWORD_FALLBACK" else "ROUTE_PLAN",
             {"routed_workers": workers, "method": method, "reason": reason, "support_skill": skill_ver},
         )
         if trace:

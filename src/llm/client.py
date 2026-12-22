@@ -1,6 +1,6 @@
 """LLM 與 Embedding 用戶端：透過 OpenAI 相容端點呼叫真正的模型。
 
-- 預設連本機 Ollama（qwen3:8b、bge-m3），換成雲端只要改 .env。
+- 預設連本機 Ollama（qwen3:4b、bge-m3），換成雲端只要改 .env。
 - 使用模型原生的 tool calling：工具 schema 交給模型，由模型決定呼叫哪個工具、帶什麼參數。
 - 呼叫失敗一律丟出 LLMError，由 harness 記錄成 LLM_ERROR。不會退回任何寫死的規則假裝成功。
 """
@@ -111,8 +111,10 @@ class LLMClient:
         tools: List[Dict[str, Any]] | None = None,
         temperature: float = 0.0,
         json_mode: bool = False,
+        max_tokens: int | None = None,
     ) -> ChatResult:
-        kwargs: Dict[str, Any] = {"model": self.model, "messages": self._prepare(messages), "temperature": temperature}
+        kwargs: Dict[str, Any] = {"model": self.model, "messages": self._prepare(messages), "temperature": temperature,
+                                  "max_tokens": max_tokens or self.settings.llm_max_tokens}
         if tools:
             kwargs["tools"] = tools
         if json_mode:
@@ -158,6 +160,7 @@ class LLMClient:
         res = self.chat(
             [{"role": "system", "content": system}, {"role": "user", "content": user}],
             json_mode=True,
+            max_tokens=self.settings.llm_router_max_tokens,
         )
         try:
             return json.loads(res.content), res
