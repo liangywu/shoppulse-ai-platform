@@ -10,6 +10,8 @@ from __future__ import annotations
 import json
 import re
 import time
+import urllib.error
+import urllib.request
 from dataclasses import dataclass, field
 from typing import Any, Dict, List
 
@@ -80,6 +82,20 @@ def recover_text_tool_calls(content: str, tool_names: set[str]) -> List[ToolCall
     return calls
 
 
+def parse_ollama_chat(data: Dict[str, Any], fallback_model: str) -> tuple[str, List[ToolCall], int, int, str]:
+    """解析 Ollama 原生 /api/chat 回應：content、tool_calls、prompt/completion tokens、model。"""
+    msg = data.get("message") or {}
+    calls: List[ToolCall] = []
+    for i, c in enumerate(msg.get("tool_calls") or []):
+        fn = c.get("function") or {}
+        args = fn.get("arguments") or {}
+        raw = args if isinstance(args, str) else json.dumps(args, ensure_ascii=False)
+        calls.append(ToolCall(id=c.get("id") or f"call_{i}", name=fn.get("name", ""), arguments_raw=raw))
+    content = THINK_RE.sub("", msg.get("content") or "").strip()
+    return (content, calls, int(data.get("prompt_eval_count") or 0),
+            int(data.get("eval_count") or 0), data.get("model") or fallback_model)
+
+
 class LLMClient:
     def __init__(self, settings: Settings):
         self.settings = settings
@@ -117,6 +133,11 @@ class LLMClient:
         max_tokens: int | None = None,
         tool_choice: str | None = None,
     ) -> ChatResult:
+        if "11434" in self.settings.llm_base_url:
+            # 本機 Ollama 走原生 /api/chat：think=false 才真的關掉思考。
+            # OpenAI 相容端點會忽略 /no_think、reasoning_effort 與 tool_choice，
+            # qwen3:4b 因此只敘述計畫、不呼叫工具（2026-12-22 實測三次）。
+            return self._chat_ollama_native(messages, tools, temperature, json_mode, max_tokens)
         kwargs: Dict[str, Any] = {"model": self.model, "messages": self._prepare(messages), "temperature": temperature,
                                   "max_tokens": max_tokens or self.settings.llm_max_tokens}
         if self.settings.llm_disable_thinking and "qwen3" in self.model.lower():
@@ -163,6 +184,67 @@ class LLMClient:
             assistant_message=assistant_message,
             recovered_from_text=recovered,
         )
+
+    def _chat_ollama_native(self, messages, tools, temperature, json_mode, max_tokens) -> ChatResult:
+        base = self.settings.llm_base_url.rstrip("/")
+        if base.endswith("/v1"):
+            base = base[:-3]
+        # 轉換訊息格式：assistant tool_calls 的 arguments 要物件；tool 結果要帶 tool_name
+        name_by_id: Dict[str, str] = {}
+        native_messages: List[Dict[str, Any]] = []
+        for m in self._prepare(messages):
+            role = m.get("role")
+            if role == "assistant" and m.get("tool_calls"):
+                tcs = []
+                for c in m["tool_calls"]:
+                    fn = c.get("function") or {}
+                    name_by_id[c.get("id", "")] = fn.get("name", "")
+                    try:
+                        args = json.loads(fn.get("arguments") or "{}")
+                    except json.JSONDecodeError:
+                        args = {}
+                    tcs.append({"function": {"name": fn.get("name", ""), "arguments": args}})
+                native_messages.append({"role": "assistant", "content": m.get("content") or "", "tool_calls": tcs})
+            elif role == "tool":
+                native_messages.append({"role": "tool", "content": m.get("content") or "",
+                                        "tool_name": name_by_id.get(m.get("tool_call_id", ""), "")})
+            else:
+                native_messages.append({"role": role, "content": m.get("content") or ""})
+        payload: Dict[str, Any] = {
+            "model": self.model, "messages": native_messages, "stream": False,
+            "think": not self.settings.llm_disable_thinking,
+            "options": {"temperature": temperature,
+                        "num_predict": max_tokens or self.settings.llm_max_tokens},
+        }
+        if tools:
+            payload["tools"] = tools
+        if json_mode:
+            payload["format"] = "json"
+        req = urllib.request.Request(
+            f"{base}/api/chat", data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"}, method="POST")
+        t0 = time.perf_counter()
+        try:
+            with urllib.request.urlopen(req, timeout=self.settings.llm_timeout_sec) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+        except Exception as exc:
+            raise LLMError(f"{type(exc).__name__}: {exc}") from exc
+        latency_ms = round((time.perf_counter() - t0) * 1000, 1)
+        content, calls, prompt_tokens, completion_tokens, model = parse_ollama_chat(data, self.model)
+        recovered = False
+        if not calls and tools:
+            calls = recover_text_tool_calls(content, {t["function"]["name"] for t in tools})
+            if calls:
+                recovered, content = True, ""
+        assistant_message: Dict[str, Any] = {"role": "assistant", "content": content}
+        if calls:
+            assistant_message["tool_calls"] = [
+                {"id": c.id, "type": "function", "function": {"name": c.name, "arguments": c.arguments_raw}}
+                for c in calls
+            ]
+        return ChatResult(content=content, tool_calls=calls, prompt_tokens=prompt_tokens,
+                          completion_tokens=completion_tokens, latency_ms=latency_ms, model=model,
+                          assistant_message=assistant_message, recovered_from_text=recovered)
 
     def chat_json(self, system: str, user: str) -> tuple[Dict[str, Any], ChatResult]:
         """要求模型輸出 JSON 物件（路由、評審等用途）。"""

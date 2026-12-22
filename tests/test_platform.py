@@ -15,7 +15,7 @@ from src.harness.agent_loop import parse_arguments
 from src.harness.budget import BudgetTracker
 from src.harness.permissions import PermissionDecision, PermissionGuard
 from src.harness.state_store import SQLiteStateStore
-from src.llm.client import ChatResult, LLMError, ToolCall, recover_text_tool_calls
+from src.llm.client import ChatResult, LLMError, ToolCall, parse_ollama_chat, recover_text_tool_calls
 from src.mcp_servers.mcp_client import MCPClientManager
 from src.monitoring.telemetry import TelemetryManager
 from src.harness.guardrails import check_input
@@ -112,6 +112,16 @@ class TestHelpers(unittest.TestCase):
         self.assertEqual([c.name for c in calls], ["lookup_order"])
         self.assertEqual(json.loads(calls[0].arguments_raw), {"order_id": "ORD-1"})
         self.assertEqual(recover_text_tool_calls('{"name": "rm_rf", "arguments": {}}', {"lookup_order"}), [])
+
+    def test_parse_ollama_native_chat(self):
+        data = {"model": "qwen3:4b", "prompt_eval_count": 100, "eval_count": 20,
+                "message": {"role": "assistant", "content": "",
+                            "tool_calls": [{"function": {"name": "lookup_order",
+                                                          "arguments": {"order_id": "ORD-1001"}}}]}}
+        content, calls, pt, ct, model = parse_ollama_chat(data, "x")
+        self.assertEqual((content, pt, ct, model), ("", 100, 20, "qwen3:4b"))
+        self.assertEqual([(c.name, json.loads(c.arguments_raw)) for c in calls],
+                         [("lookup_order", {"order_id": "ORD-1001"})])
 
     def test_qdrant_store_search_and_reindex(self):
         docs = [{"id": "A", "title": "退貨規定", "content": "退貨"}, {"id": "B", "title": "折扣", "content": "折扣上限"}]
