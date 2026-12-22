@@ -115,6 +115,7 @@ class LLMClient:
         temperature: float = 0.0,
         json_mode: bool = False,
         max_tokens: int | None = None,
+        tool_choice: str | None = None,
     ) -> ChatResult:
         kwargs: Dict[str, Any] = {"model": self.model, "messages": self._prepare(messages), "temperature": temperature,
                                   "max_tokens": max_tokens or self.settings.llm_max_tokens}
@@ -123,6 +124,8 @@ class LLMClient:
             kwargs["extra_body"] = {"reasoning_effort": "none"}
         if tools:
             kwargs["tools"] = tools
+            if tool_choice:
+                kwargs["tool_choice"] = tool_choice
         if json_mode:
             kwargs["response_format"] = {"type": "json_object"}
         t0 = time.perf_counter()

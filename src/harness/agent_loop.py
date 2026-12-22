@@ -176,9 +176,11 @@ class SelfBuiltAgentLoop:
                 self.telemetry.record_governance_event("BUDGET_EXCEEDED")
                 break
 
-            # 規劃：問模型下一步
+            # 規劃：問模型下一步。尚未執行任何工具前強制 tool_choice=required，
+            # 避免小模型只用文字敘述計畫、不真的呼叫工具（2026-12-22 qwen3:4b 實測）。
             try:
-                res = self.llm.chat(messages, tools=tools)
+                res = self.llm.chat(messages, tools=tools,
+                                    tool_choice="required" if not tools_called else "auto")
             except LLMError as exc:
                 status = "LLM_ERROR"
                 final_answer = f"AI 模型暫時無法使用，請稍後再試（{exc}）"
@@ -203,12 +205,16 @@ class SelfBuiltAgentLoop:
             # 沒有工具呼叫＝模型認為完成
             if not res.tool_calls:
                 final_answer = res.content.strip()
-                if not final_answer and verify_retries < MAX_VERIFY_RETRIES:
-                    # 空回覆（例如輸出全花在思考上被截斷）：不當完成，提醒模型直接行動
+                if ((not final_answer
+                        or (not tools_called and not governance_events
+                            and res.completion_tokens >= self.settings.llm_max_tokens))
+                        and not unsupported_claims(final_answer, tools_called)
+                        and verify_retries < MAX_VERIFY_RETRIES):
+                    # 空回覆或只敘述計畫、尚未執行任何工具：不當完成，提醒模型直接行動
                     verify_retries += 1
                     messages.append({"role": "user", "content":
-                                     "[harness] 你剛才沒有呼叫工具也沒有回覆。請不要思考過程，"
-                                     "直接呼叫需要的工具，或用一句話回覆顧客。"})
+                                     "[harness] 你剛才沒有呼叫任何工具。不要敘述計畫、不要思考過程，"
+                                     "現在直接呼叫需要的工具。"})
                     self.state_store.append_step(session_id, budget.steps_used, agent_name, "EMPTY_ANSWER",
                                                  {"completion_tokens": res.completion_tokens},
                                                  cost_usd=step_cost, latency_ms=res.latency_ms)

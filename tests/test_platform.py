@@ -43,7 +43,7 @@ class FakeLLM:
         self.fail = fail
         self.seen_messages = []
 
-    def chat(self, messages, tools=None, temperature=0.0, json_mode=False):
+    def chat(self, messages, tools=None, temperature=0.0, json_mode=False, **kwargs):
         if self.fail:
             raise LLMError("模擬連線失敗")
         self.seen_messages.append(list(messages))
