@@ -1,5 +1,5 @@
 # ShopPulse 全套服務：API + 本地模型（Ollama）+ 向量資料庫（Qdrant）+ Prometheus + Grafana + Langfuse
-# 一行指令啟動（不需要先建立 .env；ollama-init 會自動下載 qwen3:4b 與 bge-m3 模型）：
+# 一行指令啟動（不需要先建立 .env；ollama-init 會自動下載 qwen3:8b 與 bge-m3 模型）：
 # 輕量模式（demo 用，只開 ollama+qdrant+api）見 docs/DEMO.md。
 #   docker compose up --build
 # 第一次啟動要下載模型（約 6 GB），API 會等模型就緒後才啟動；之後啟動直接沿用 volume 裡的模型。
@@ -31,7 +31,7 @@ services:
     container_name: shoppulse-ollama-init
     environment:
       - OLLAMA_HOST=http://ollama:11434
-      - LLM_MODEL=${LLM_MODEL:-qwen3:4b}
+      - LLM_MODEL=${LLM_MODEL:-qwen3:8b}
     entrypoint: ["/bin/sh", "-c", "ollama pull \"$LLM_MODEL\" && ollama pull bge-m3"]
     depends_on:
       ollama:
@@ -65,7 +65,7 @@ services:
       # 容器裡要用服務名稱連線，覆蓋 .env 裡給主機用的 localhost
       - LLM_BASE_URL=http://ollama:11434/v1
       - EMBED_BASE_URL=http://ollama:11434/v1
-      - LLM_MODEL=${LLM_MODEL:-qwen3:4b}
+      - LLM_MODEL=${LLM_MODEL:-qwen3:8b}
       - EMBED_MODEL=${EMBED_MODEL:-bge-m3}
       - LANGFUSE_ENABLED=${LANGFUSE_ENABLED:-true}
       - LANGFUSE_HOST=http://langfuse:3000
@@ -109,7 +109,7 @@ services:
     environment:
       - LLM_BASE_URL=http://ollama:11434/v1
       - EMBED_BASE_URL=http://ollama:11434/v1
-      - LLM_MODEL=${LLM_MODEL:-qwen3:4b}
+      - LLM_MODEL=${LLM_MODEL:-qwen3:8b}
       - EMBED_MODEL=${EMBED_MODEL:-bge-m3}
       - QDRANT_URL=http://qdrant:6333
       - LANGFUSE_ENABLED=false

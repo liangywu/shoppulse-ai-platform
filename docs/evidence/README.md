@@ -10,7 +10,8 @@
 | `langfuse-trace.png` | 本機 Langfuse（http://localhost:3000）一條 trace 截圖，看得到模型呼叫與工具呼叫 | 加分：監測（與 Grafana 擇一即可，兩個都有更好） |
 | `ci-green.png` | GitHub Actions 最新一次 ShopPulse CI 全部 job 綠燈截圖 | S4 |
 | `trivy.png` | CI 的 Trivy 掃描結果（job summary 或 artifact 內容）截圖 | 加分：安全 |
-| `demo.png` | 控制台走完 demo 任務的畫面（大額退款攔截或核准後續跑完成） | S6 備案 |
+| `demo.png` | ✅ 2026-12-22 本機實測：大額退款被攔截（PENDING_APPROVAL、POL-003） | S6 備案 |
+| `demo-resume.png` | ✅ 2026-12-22 本機實測：主管核准後從存檔點續跑完成退款 | S6 備案、加分：狀態保存 |
 
 ## 線上證據連結
 

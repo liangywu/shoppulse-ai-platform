@@ -22,8 +22,8 @@
 
 ## 開發環境
 - Python 3.12；相依：`pip install -r requirements.txt`
-- 整套啟動：`docker compose up --build`（自動下載 qwen3:4b、bge-m3 模型）
-- 只起模型與向量庫：`docker compose up -d ollama qdrant` 後 `ollama pull qwen3:4b`、`ollama pull bge-m3`
+- 整套啟動：`docker compose up --build`（自動下載 qwen3:8b、bge-m3 模型）
+- 只起模型與向量庫：`docker compose up -d ollama qdrant` 後 `ollama pull qwen3:8b`、`ollama pull bge-m3`
 - 不想在本機裝 Python：`docker compose run --rm eval <指令>`
 
 ## 送出前必須通過

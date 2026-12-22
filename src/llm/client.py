@@ -1,6 +1,6 @@
 """LLM 與 Embedding 用戶端：透過 OpenAI 相容端點呼叫真正的模型。
 
-- 預設連本機 Ollama（qwen3:4b、bge-m3），換成雲端只要改 .env。
+- 預設連本機 Ollama（qwen3:8b、bge-m3），換成雲端只要改 .env。
 - 使用模型原生的 tool calling：工具 schema 交給模型，由模型決定呼叫哪個工具、帶什麼參數。
 - 呼叫失敗一律丟出 LLMError，由 harness 記錄成 LLM_ERROR。不會退回任何寫死的規則假裝成功。
 """

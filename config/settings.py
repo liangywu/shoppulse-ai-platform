@@ -21,7 +21,7 @@ class Settings(BaseModel):
     # 對話模型：任何 OpenAI 相容端點。預設是本機 Ollama（第 6 週 llm.py 的做法）
     llm_base_url: str = "http://localhost:11434/v1"
     llm_api_key: str = "ollama"  # Ollama 不驗證金鑰；雲端供應商才需要真的金鑰
-    llm_model: str = "qwen3:4b"  # 預設改小模型：8b 在一般筆電 CPU 太慢（見 docs/DEMO.md）；評估數字是在 8b 取得
+    llm_model: str = "qwen3:8b"  # 工具呼叫穩定；4b 實測常只敘述計畫不呼叫工具（2026-12-22），速度靠輸出上限與短提示詞
     llm_timeout_sec: float = 180.0
     llm_disable_thinking: bool = True  # qwen3 關閉思考模式（見 src/llm/client.py）
     llm_max_tokens: int = 320  # 每次輸出上限：工具呼叫與簡短回覆足夠，避免 CPU 上無上限生成
