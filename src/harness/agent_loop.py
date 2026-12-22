@@ -203,6 +203,17 @@ class SelfBuiltAgentLoop:
             # 沒有工具呼叫＝模型認為完成
             if not res.tool_calls:
                 final_answer = res.content.strip()
+                if not final_answer and verify_retries < MAX_VERIFY_RETRIES:
+                    # 空回覆（例如輸出全花在思考上被截斷）：不當完成，提醒模型直接行動
+                    verify_retries += 1
+                    messages.append({"role": "user", "content":
+                                     "[harness] 你剛才沒有呼叫工具也沒有回覆。請不要思考過程，"
+                                     "直接呼叫需要的工具，或用一句話回覆顧客。"})
+                    self.state_store.append_step(session_id, budget.steps_used, agent_name, "EMPTY_ANSWER",
+                                                 {"completion_tokens": res.completion_tokens},
+                                                 cost_usd=step_cost, latency_ms=res.latency_ms)
+                    save("RUNNING")
+                    continue
                 # 回饋層：不相信自我宣告。回答說「已退款／已建立工單」，就要真的有成功執行對應的工具
                 unsupported = unsupported_claims(final_answer, tools_called)
                 if unsupported:

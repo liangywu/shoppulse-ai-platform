@@ -97,9 +97,12 @@ class LLMClient:
         if not (self.settings.llm_disable_thinking and "qwen3" in self.model.lower()):
             return messages
         out = [dict(m) for m in messages]
-        for m in out:
-            if m.get("role") == "system":
-                m["content"] = f"{m['content']}\n/no_think"
+        # /no_think 放在最後一則 user 訊息才有效；只放 system 時部分 Ollama 版本會忽略，
+        # 模型把輸出上限全花在 <think> 上，工具呼叫與回覆都出不來（2026-12-22 實測）。
+        for m in reversed(out):
+            if m.get("role") == "user" and isinstance(m.get("content"), str):
+                if "/no_think" not in m["content"]:
+                    m["content"] = f"{m['content']}\n/no_think"
                 break
         else:
             out.insert(0, {"role": "system", "content": "/no_think"})
@@ -115,6 +118,9 @@ class LLMClient:
     ) -> ChatResult:
         kwargs: Dict[str, Any] = {"model": self.model, "messages": self._prepare(messages), "temperature": temperature,
                                   "max_tokens": max_tokens or self.settings.llm_max_tokens}
+        if self.settings.llm_disable_thinking and "qwen3" in self.model.lower():
+            # Ollama OpenAI 相容端點：reasoning_effort=none 關閉思考（與 /no_think 雙保險）
+            kwargs["extra_body"] = {"reasoning_effort": "none"}
         if tools:
             kwargs["tools"] = tools
         if json_mode:

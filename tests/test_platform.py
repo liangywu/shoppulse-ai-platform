@@ -260,6 +260,14 @@ class TestAgentLoop(HarnessTestCase):
         self.assertEqual(r.tools_called, ["search_policy_kb"])
         self.assertIn("already_searched", llm.seen_messages[2][-1]["content"])
 
+    def test_empty_answer_retried(self):
+        # 空回覆不當完成：harness 提醒後模型呼叫工具並完成
+        llm = FakeLLM([answer(""), tool_call("lookup_order", order_id="ORD-1001"),
+                       answer("已查到訂單 ORD-1001")], route={"workers": ["OrderSupportWorker"]})
+        r = self.orch(llm).handle_request("查訂單 ORD-1001")
+        self.assertEqual(r.tools_called, ["lookup_order"])
+        self.assertIn("ORD-1001", r.final_answer)
+
     def test_router_fallback_is_recorded(self):
         llm = FakeLLM([answer("處理退款"), answer("已建立客訴")], route=None)
         r = self.orch(llm).handle_request("太扯了東西破掉我要客訴")
