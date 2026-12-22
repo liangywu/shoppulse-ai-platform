@@ -35,7 +35,7 @@ python -m eval.run_rag_eval --baseline eval/results/rag_baseline.json
 改了 `compose.yaml` 或 `k8s/` 時，確認 CI 的 `compose-validate` 與 `k8s-validate` job 通過。
 
 ## 版本
-- 評分只看 `v1.0` tag。main 的 CI 全部通過後，`.github/workflows/tag-v1.yml` 會在 `v1.0` 不存在時自動建立；tag 已存在時不移動。改版若要更新評分版本，需先人工刪除遠端 `v1.0` tag，再讓 CI 重新建立。
+- 評分只看 `v1.0` tag。main 的 CI 全部通過後，`.github/workflows/tag-v1.yml` 會在 `v1.0` 不存在時自動建立；tag 已存在時不移動。改版若要更新評分版本：先確認 main 的 CI 通過，再把 `v1.0` 移到該 commit（或先刪除遠端 `v1.0` tag，讓 CI 重新建立）。
 
 ## 規則
 - 所有模型呼叫都經過 `src/llm/client.py`；模型失敗要回報 `LLM_ERROR`，不可退回寫死的規則假裝成功。

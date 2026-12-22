@@ -18,7 +18,7 @@
 ## 2. 上限與失控防護（`src/harness/budget.py`）
 - 每個 Worker 最多 8 步、估算成本上限 US$0.05，每一步之前檢查，超過即中止並記錄 `BUDGET_EXCEEDED`。
 - token 數取自模型 API 實際回傳的 usage；本地模型實際花費為 0，成本以雲端輕量模型單價估算。
-- 單次工具輸出最多 4,000 字回填給模型；RAG 一次最多回傳 5 筆。
+- 單次工具輸出最多 1,500 字回填給模型；RAG 一次最多回傳 3 筆。
 - 模型呼叫失敗時回報 `LLM_ERROR`，不會用預設答案假裝成功。
 
 ## 3. 護欄與驗證（`src/harness/guardrails.py`、`agent_loop.py`）

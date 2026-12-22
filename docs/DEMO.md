@@ -34,7 +34,7 @@ docker compose ps
 1. 情境①：按控制台情境①送出，計時到回覆完成，截圖（要看得到回覆與秒數）。
 2. 情境②：按情境②（ORD-1003 大額退款）送出 → 應被攔下顯示待主管核准，截圖；
    填核准碼 `SUPERVISOR_APPROVED` 按「主管核准後續跑」，等完成後截圖。
-3. 截圖存好交給 Muse 放進 `docs/evidence/`；CI 綠燈與 Trivy 截圖在 GitHub Actions 頁拍。
+3. 截圖存進 `docs/evidence/`；CI 綠燈與 Trivy 截圖在 GitHub Actions 頁拍。
 
 ## 腳本（約 5–8 分鐘，依老師給的時間調整）
 

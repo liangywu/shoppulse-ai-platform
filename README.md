@@ -38,21 +38,21 @@ flowchart TD
 
 | 代碼 | 項目 | 證據（檔案或截圖） |
 |---|---|---|
-| S1 | Agent 與工具 | 自建 loop：[`src/harness/agent_loop.py`](src/harness/agent_loop.py)；步數上限 8 步：[`src/harness/budget.py`](src/harness/budget.py)；兩個自建 MCP server 共 6 個工具：[`src/mcp_servers/kb_rag_server.py`](src/mcp_servers/kb_rag_server.py)、[`src/mcp_servers/ecommerce_ops_server.py`](src/mcp_servers/ecommerce_ops_server.py)；危險工具人工確認（退款 > NT$1,000 需核准）：[`src/harness/permissions.py`](src/harness/permissions.py) |
+| S1 | Agent 與工具 | 自建 loop：[`src/harness/agent_loop.py`](src/harness/agent_loop.py)；步數上限 8 步：[`src/harness/budget.py`](src/harness/budget.py)；兩個自建 MCP server 共 6 個工具：[`src/mcp_servers/kb_rag_server.py`](src/mcp_servers/kb_rag_server.py)、[`src/mcp_servers/ecommerce_ops_server.py`](src/mcp_servers/ecommerce_ops_server.py)；危險工具人工確認（退款 > NT$1,000 需核准）：[`src/harness/permissions.py`](src/harness/permissions.py)；實際畫面：[`docs/evidence/demo.png`](docs/evidence/demo.png)（大額退款被攔下）、[`docs/evidence/demo-resume.png`](docs/evidence/demo-resume.png)（主管核准後完成） |
 | S2 | RAG 與小型評估 | 向量檢索：[`src/rag/vector_store.py`](src/rag/vector_store.py)（Qdrant + bge-m3，回傳政策編號 POL-xxx 作為引用來源）；24 題評估集：[`eval/rag_golden.jsonl`](eval/rag_golden.jsonl)；正確率數字：[`docs/EVAL.md`](docs/EVAL.md) |
 | S3 | 一次自我改進 | 失敗案例 TC-06 → 改 Skill → 同一份 10 題重跑 90% → 100%：[`docs/EVAL.md`](docs/EVAL.md)、[`skills/order_support_v1.md`](skills/order_support_v1.md)、[`skills/order_support_v2.md`](skills/order_support_v2.md)、[`eval/results/self_improvement_report.md`](eval/results/self_improvement_report.md) |
-| S4 | 容器化與 CI | 一行啟動：[`compose.yaml`](compose.yaml)；GitHub Actions 跑測試：[`.github/workflows/ci.yml`](.github/workflows/ci.yml)（單元測試、RAG 評估閘門、compose 設定驗證、K8s 驗證、Docker build、Trivy、SBOM）；綠燈證據：[`docs/evidence/`](docs/evidence/) |
+| S4 | 容器化與 CI | 一行啟動：[`compose.yaml`](compose.yaml)；GitHub Actions 跑測試：[`.github/workflows/ci.yml`](.github/workflows/ci.yml)（單元測試、RAG 評估閘門、compose 設定驗證、K8s 驗證、Docker build、Trivy、SBOM）；綠燈證據：[`docs/evidence/ci-green.png`](docs/evidence/ci-green.png) |
 | S5 | 文件 | 本 README（啟動步驟、架構圖、評分對照）；一頁治理說明：[`docs/GOVERNANCE.md`](docs/GOVERNANCE.md)（工具權限、主要風險、留下哪些紀錄） |
 | S6 | 發表 | Demo 腳本、計時與備案：[`docs/DEMO.md`](docs/DEMO.md)；現場走完一個任務並說明架構 |
 | 加分 | Multi-Agent | Orchestrator + 2 個 Worker，使用 Agent Skills：[`src/agents/orchestrator.py`](src/agents/orchestrator.py)、[`skills/`](skills/)；雙 Worker 執行紀錄見自我改進報告 TC-08 |
-| 加分 | 狀態持久化 | 每步 checkpoint 存 SQLite，中斷／等待核准可續跑：[`src/harness/state_store.py`](src/harness/state_store.py)、`tests/test_platform.py` 的 resume 測試 |
+| 加分 | 狀態持久化 | 每步 checkpoint 存 SQLite，中斷／等待核准可續跑：[`src/harness/state_store.py`](src/harness/state_store.py)、`tests/test_platform.py` 的 resume 測試；續跑實際畫面：[`docs/evidence/demo-resume.png`](docs/evidence/demo-resume.png) |
 | 加分 | K8s | Manifest：[`k8s/`](k8s/)（含 `kustomization.yaml`）；CI 以 kustomize build + kubeconform 驗證：[`.github/workflows/ci.yml`](.github/workflows/ci.yml) 的 `k8s-validate` job |
-| 加分 | 監測 | Grafana dashboard 與 Langfuse trace 設定：[`monitoring/`](monitoring/)、[`src/monitoring/telemetry.py`](src/monitoring/telemetry.py)；本機截圖：[`docs/evidence/`](docs/evidence/) |
-| 加分 | 安全 | CI 以 Trivy 掃描映像並產生 SBOM：[`.github/workflows/ci.yml`](.github/workflows/ci.yml) 的 `docker-build` job；掃描結果證據：[`docs/evidence/`](docs/evidence/) |
+| 加分 | 監測 | Grafana dashboard 與 Langfuse trace 設定：[`monitoring/`](monitoring/)、[`src/monitoring/telemetry.py`](src/monitoring/telemetry.py)；本機截圖：[`docs/evidence/grafana.png`](docs/evidence/grafana.png) |
+| 加分 | 安全 | CI 以 Trivy 掃描映像並產生 SBOM：[`.github/workflows/ci.yml`](.github/workflows/ci.yml) 的 `docker-build` job；掃描結果證據：[`docs/evidence/trivy.png`](docs/evidence/trivy.png) |
 
 其他文件：[`AGENTS.md`](AGENTS.md)（給 coding agent 的專案說明）、[`docs/AI_USAGE.md`](docs/AI_USAGE.md)（AI 使用說明）、[`CONTRIBUTIONS.md`](CONTRIBUTIONS.md)（分工）、[`docs/SECURITY_GOVERNANCE.md`](docs/SECURITY_GOVERNANCE.md)（治理詳細版）、[`docs/SELF_IMPROVEMENT_LOG.md`](docs/SELF_IMPROVEMENT_LOG.md)（自我改進紀錄）。
 
-評分版本為 `v1.0` tag。`v1.0` 在 main 的 CI 全部通過後由 [`.github/workflows/tag-v1.yml`](.github/workflows/tag-v1.yml) 自動建立，確保 tag 指向的版本就是 CI 綠燈的版本。
+評分版本為 `v1.0` tag，指向 main 上 CI 全部通過的 commit。`v1.0` 不存在時，[`.github/workflows/tag-v1.yml`](.github/workflows/tag-v1.yml) 會在 CI 通過後自動建立；之後改版，則在確認 CI 通過後把 `v1.0` 移到新的 commit。
 
 ## 評估結果
 
@@ -76,7 +76,7 @@ flowchart TD
 最近一次執行：2026-12-05T09:30:07｜模型 `qwen3:8b`｜10 題 × 1 次
 
 | Skill 版本 | 通過 | 通過率 | 失敗題目 |
-|---|---|---|
+|---|---|---|---|
 | order_support_v1 | 9/10 | 90.0% | TC-06 |
 | order_support_v2 | 10/10 | 100.0% | 無 |
 
